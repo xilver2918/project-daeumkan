@@ -1,0 +1,41 @@
+import React, { useState } from 'react';
+import { DEADLINE_KINDS, validateJob } from '../domain/jobs.js';
+import { Button, Dialog } from './ui.jsx';
+
+const initialValues = { sourceUrl: '', company: '', title: '', region: '', employmentType: '인턴', deadlineKind: 'unknown', deadline: '', notes: '' };
+
+function Field({ label, name, error, children, className = '' }) {
+  return <div className={`field ${className}`}><label htmlFor={name}>{label}</label>{children}{error && <p id={`${name}-error`} className="field-error" role="alert">{error}</p>}</div>;
+}
+
+export default function JobForm({ job, jobs, onClose, onSave }) {
+  const [values, setValues] = useState(job ? { ...initialValues, ...job } : initialValues);
+  const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const change = (event) => { const { name, value } = event.target; setValues((current) => ({ ...current, [name]: value })); setErrors((current) => ({ ...current, [name]: '' })); };
+  const inputProps = (name) => ({ id: name, name, value: values[name], onChange: change, 'aria-invalid': !!errors[name], 'aria-describedby': errors[name] ? `${name}-error` : undefined });
+  const submit = async (event) => {
+    event.preventDefault();
+    if (submitting) return;
+    const result = validateJob(values, jobs, job?.id);
+    setErrors(result.errors);
+    if (Object.keys(result.errors).length) { document.getElementById(Object.keys(result.errors)[0])?.focus(); return; }
+    setSubmitting(true); setSaveError('');
+    try { await onSave(result.value, job?.id); }
+    catch { setSaveError('공고를 반영하지 못했어요. 입력 내용을 확인하고 다시 시도해주세요.'); setSubmitting(false); }
+  };
+  return <Dialog title={job ? '공고 정보 수정' : '새로운 기회 담기'} description="공고 링크와 정보를 입력해 나만의 지원 기록을 시작하세요." onClose={submitting ? () => {} : onClose} wide>
+    <form onSubmit={submit} noValidate className="job-form">
+      <Field label="원문 링크" name="sourceUrl" error={errors.sourceUrl}><input {...inputProps('sourceUrl')} type="url" placeholder="https://채용사이트/공고주소" maxLength={2048} /><small>원문을 다시 확인할 수 있도록 링크를 보관해두세요.</small></Field>
+      <div className="form-grid"><Field label="회사·기관명 *" name="company" error={errors.company}><input {...inputProps('company')} placeholder="예: 그로브" maxLength={80} autoComplete="organization" required /></Field><Field label="공고명·직무 *" name="title" error={errors.title}><input {...inputProps('title')} placeholder="예: 서비스 운영 인턴" maxLength={120} required /></Field>
+        <Field label="근무 지역" name="region"><input {...inputProps('region')} placeholder="예: 전주" maxLength={80} /></Field><Field label="채용 형태" name="employmentType"><select {...inputProps('employmentType')}>{['인턴', '신입', '계약직', '현장실습', '기타'].map((value) => <option key={value}>{value}</option>)}</select></Field>
+        <Field label="마감 유형" name="deadlineKind" error={errors.deadlineKind}><select {...inputProps('deadlineKind')}>{Object.entries(DEADLINE_KINDS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
+        <Field label="접수 마감일" name="deadline" error={errors.deadline}><input {...inputProps('deadline')} type="date" disabled={values.deadlineKind !== 'date'} required={values.deadlineKind === 'date'} /></Field>
+      </div>
+      <Field label="나의 메모" name="notes" error={errors.notes}><textarea {...inputProps('notes')} rows={3} maxLength={2000} placeholder="지원 자격, 준비할 서류, 관심 있는 이유 등을 적어보세요." /><small className="character-count">{values.notes.length} / 2,000</small></Field>
+      {saveError && <p className="field-error" role="alert">{saveError}</p>}
+      <div className="form-footer"><span>* 필수 입력 항목</span><div><Button variant="secondary" type="button" onClick={onClose} disabled={submitting}>취소</Button><Button type="submit" disabled={submitting}>{submitting ? '반영 중…' : job ? '수정 내용 반영' : '공고 담기'}</Button></div></div>
+    </form>
+  </Dialog>;
+}
