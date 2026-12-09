@@ -5,7 +5,7 @@ import { dashboardSummary, deadlineLabel, filterJobs, isDeadlineSoon, normalizeU
 import { createDemoData } from '../src/data/demo.js';
 
 const today = '2026-12-10';
-const draft = { company: '지원 기업', title: '사무 인턴', sourceUrl: '', region: '', deadlineKind: 'unknown', deadline: '', notes: '' };
+const draft = { company: '지원 기업', title: '사무 인턴', sourceUrl: '', region: '', employmentType: '인턴', deadlineKind: 'unknown', deadline: '', notes: '' };
 
 test('한국 시간 자정 전후를 서로 다른 날짜로 계산한다', () => {
   assert.equal(todayKey(new Date('2026-12-09T14:59:59Z')), '2026-12-09');

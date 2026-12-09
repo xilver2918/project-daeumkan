@@ -23,16 +23,19 @@ export function validateJob(values, jobs, editingId = null) {
   if (!Object.hasOwn(DEADLINE_KINDS, values.deadlineKind)) errors.deadlineKind = '마감 유형을 선택해주세요.';
   if (values.deadlineKind === 'date' && !validDate(values.deadline)) errors.deadline = '올바른 마감일을 입력해주세요.';
   if ((values.notes?.length ?? 0) > 2000) errors.notes = '메모는 2,000자 이내로 입력해주세요.';
+  if ((values.region?.trim().length ?? 0) > 80) errors.region = '근무 지역은 80자 이내로 입력해주세요.';
+  if (!['인턴', '신입', '계약직', '현장실습', '기타'].includes(values.employmentType)) errors.employmentType = '채용 유형을 선택해주세요.';
   let sourceUrl = '';
   try {
     sourceUrl = normalizeUrl(values.sourceUrl);
+    if (sourceUrl.length > 2048) errors.sourceUrl = '링크는 2,048자 이내로 입력해주세요.';
     if (sourceUrl && jobs.some((job) => job.id !== editingId && job.sourceUrl && normalizeUrl(job.sourceUrl) === sourceUrl)) {
       errors.sourceUrl = '이미 저장한 공고 링크입니다. 내 공고에서 기존 기록을 확인해주세요.';
     }
   } catch {
     errors.sourceUrl = 'http 또는 https로 시작하는 올바른 링크를 입력해주세요.';
   }
-  return { errors, value: { ...values, company, title, sourceUrl, region: values.region?.trim() ?? '', notes: values.notes?.trim() ?? '', deadline: values.deadlineKind === 'date' ? values.deadline : '' } };
+  return { errors, value: { company, title, sourceUrl, region: values.region?.trim() ?? '', employmentType: values.employmentType, deadlineKind: values.deadlineKind, notes: values.notes?.trim() ?? '', deadline: values.deadlineKind === 'date' ? values.deadline : '' } };
 }
 
 export function deadlineLabel(job, today) {

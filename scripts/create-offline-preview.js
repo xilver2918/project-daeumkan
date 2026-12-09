@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
@@ -17,8 +18,9 @@ let html = fs.readFileSync(entry, 'utf8');
 const scripts = [];
 html = html.replace(/<script\b[^>]*src="([^"]+)"[^>]*><\/script>/g, (_, source) => {
   const script = asset(source);
-  new Function(script);
-  scripts.push(`<script>${script.replace(/<\/script/gi, '<\\/script')}</script>`);
+  const checked = spawnSync(process.execPath, ['--check', '--input-type=module'], { input: script, encoding: 'utf8' });
+  if (checked.status !== 0) throw new Error('미리보기 JavaScript 구문 검사를 통과하지 못했습니다.');
+  scripts.push(`<script type="module">${script.replace(/<\/script/gi, '<\\/script')}</script>`);
   return '';
 });
 html = html.replace(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g, (_, source) => `<style>${asset(source)}</style>`);

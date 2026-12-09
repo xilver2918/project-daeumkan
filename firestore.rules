@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function validJob(d, uid) {
+      let fields = ['company', 'title', 'sourceUrl', 'region', 'employmentType', 'deadlineKind', 'deadline', 'notes', 'ownerId', 'status', 'history', 'tasks', 'events', 'revision', 'createdAt', 'updatedAt'];
+      return d.keys().hasAll(fields) && d.keys().hasOnly(fields)
+        && d.ownerId == uid
+        && d.company is string && d.company.size() > 0 && d.company.size() <= 80
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 120
+        && d.sourceUrl is string && d.sourceUrl.size() <= 2048
+        && (d.sourceUrl == '' || d.sourceUrl.matches('https?://[^ ].*'))
+        && d.region is string && d.region.size() <= 80
+        && d.employmentType in ['인턴', '신입', '계약직', '현장실습', '기타']
+        && d.deadlineKind in ['date', 'rolling', 'filled', 'unknown']
+        && d.deadline is string
+        && ((d.deadlineKind == 'date' && d.deadline.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')) || (d.deadlineKind != 'date' && d.deadline == ''))
+        && d.notes is string && d.notes.size() <= 2000
+        && d.status in ['관심', '지원 완료', '서류 합격', '면접', '최종 합격', '불합격', '지원 취소']
+        && d.history is list && d.history.size() <= 200
+        && d.tasks is list && d.tasks.size() <= 200
+        && d.events is list && d.events.size() <= 100
+        && d.revision is int && d.revision >= 0
+        && d.createdAt is timestamp && d.updatedAt == request.time;
+    }
+    match /users/{uid}/jobs/{jobId} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && validJob(request.resource.data, uid)
+        && request.resource.data.revision == 0 && request.resource.data.status == '관심'
+        && request.resource.data.history.size() == 0 && request.resource.data.tasks.size() == 0 && request.resource.data.events.size() == 0
+        && request.resource.data.createdAt == request.time;
+      allow update: if isOwner(uid) && validJob(request.resource.data, uid)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.revision == resource.data.revision + 1;
+      allow delete: if isOwner(uid);
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

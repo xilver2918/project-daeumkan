@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { createId } from '../domain/records.js';
+import { errorMessage } from '../domain/errors.js';
 import { DEADLINE_KINDS, validateJob } from '../domain/jobs.js';
 import { Button, Dialog } from './ui.jsx';
 
@@ -9,6 +11,9 @@ function Field({ label, name, error, children, className = '' }) {
 }
 
 export default function JobForm({ job, jobs, onClose, onSave }) {
+  const newId = useRef(null);
+  if (!newId.current) newId.current = createId();
+  const locked = useRef(false);
   const [values, setValues] = useState(job ? { ...initialValues, ...job } : initialValues);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -17,13 +22,13 @@ export default function JobForm({ job, jobs, onClose, onSave }) {
   const inputProps = (name) => ({ id: name, name, value: values[name], onChange: change, 'aria-invalid': !!errors[name], 'aria-describedby': errors[name] ? `${name}-error` : undefined });
   const submit = async (event) => {
     event.preventDefault();
-    if (submitting) return;
+    if (locked.current) return;
     const result = validateJob(values, jobs, job?.id);
     setErrors(result.errors);
     if (Object.keys(result.errors).length) { document.getElementById(Object.keys(result.errors)[0])?.focus(); return; }
-    setSubmitting(true); setSaveError('');
-    try { await onSave(result.value, job?.id); }
-    catch { setSaveError('공고를 반영하지 못했어요. 입력 내용을 확인하고 다시 시도해주세요.'); setSubmitting(false); }
+    locked.current = true; setSubmitting(true); setSaveError('');
+    try { await onSave(result.value, job?.id, newId.current, job?.revision); }
+    catch (failure) { setSaveError(errorMessage(failure)); setSubmitting(false); locked.current = false; }
   };
   return <Dialog title={job ? '공고 정보 수정' : '새로운 기회 담기'} description="공고 링크와 정보를 입력해 나만의 지원 기록을 시작하세요." onClose={submitting ? () => {} : onClose} wide>
     <form onSubmit={submit} noValidate className="job-form">

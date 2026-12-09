@@ -28,7 +28,11 @@
 
 ## 현재 상태
 
-React + JavaScript + Vite로 화면과 주요 사용 흐름을 구현한 1차 미리보기입니다. Firebase 인증·저장 연결 전이며, 변경 내용은 현재 화면의 메모리에만 유지됩니다. 새로고침하면 예시 데이터로 초기화됩니다.
+React + JavaScript + Vite 화면에 이메일 회원가입·로그인 UI와 Firebase Authentication·Cloud Firestore 연결 코드를 추가했습니다. 실제 Firebase 프로젝트 설정과 보안 규칙 배포·검증은 아직 진행 전입니다. 설정이 없으면 로그인 준비 안내를 표시하며, 별도로 선택하는 미리보기에서는 예시 데이터만 사용하고 새로고침 시 초기화됩니다.
+
+Firebase를 연결할 때는 `.env.example`을 `.env.local`로 복사하고 웹 앱 설정 4개를 입력합니다. Authentication의 이메일·비밀번호 로그인을 활성화하고 Firestore를 만든 뒤 `firestore.rules`를 배포해야 합니다. 저장 경로는 `users/{uid}/jobs/{jobId}`이며, 할 일·일정·이력은 해당 공고 문서에 함께 보관합니다. SDK는 버전을 고정한 공식 CDN 모듈을 사용하므로 실제 연결에는 인터넷이 필요합니다.
+
+기존 핵심 규칙 테스트 9개와 빌드는 통과했습니다. 실제 계정의 로그인·재로그인 후 데이터 유지·다른 사용자 접근 거절은 프로젝트 연결 후 확인해야 합니다. 현재 자동화 테스트는 Firestore Security Rules를 실행하는 테스트가 아닙니다.
 
 ### 지금 확인할 수 있는 기능
 
@@ -73,11 +77,13 @@ npm run preview:file
 | `src/pages` | 대시보드, 내 공고, 일정 화면 |
 | `src/domain` | 날짜, 입력 검사, 검색·정렬, 마감·통계 계산 |
 | `src/data` | 화면 검증용 가상 공고·할 일·일정 |
+| `src/services` | Firebase SDK 초기화, 사용자별 공고 저장·조회와 트랜잭션 |
+| `src/hooks` | 인증 상태, 공고 로딩·저장 상태, 화면 이동 |
 | `tests` | 날짜 경계·권한과 연결될 상태 규칙·입력 검사 등 핵심 규칙 테스트 |
 
 ### 다음 단계
 
-Firebase Authentication → Firebase 데이터 저장·Security Rules → 링크 추출과 할 일 자동 생성 → 패턴별 구조 개선·검증 → GitHub Actions·JCloud 배포 순서로 연결합니다.
+Firebase 프로젝트 생성·설정 → 실제 인증·저장·Security Rules 검증 → 링크 추출과 할 일 자동 생성 → 패턴별 구조 개선·검증 → GitHub Actions·JCloud 배포 순서로 진행합니다.
 
 현재 UI 재사용이나 단순 상태 처리를 디자인 패턴 8종 적용 완료로 계산하지 않습니다. GitHub Actions·배포·보고서·영상도 아직 완료 전입니다.
 
@@ -87,6 +93,6 @@ Firebase Authentication → Firebase 데이터 저장·Security Rules → 링크
 - [다음칸 · UI 디자인 (Figma)](https://www.figma.com/design/h89F3wuz2RpCz8Y3GnWb6l?node-id=3-165): 초록 계열 대시보드의 그리드 개선 시안. 표시된 공고와 일정은 예시 데이터입니다.
 - [메인 화면 디자인 기준](docs/dashboard-design.md)
 - [1차 구현·검증 기록](docs/implementation-01.md)
-- Firebase 데이터 저장 제품과 구체적인 데이터 경로·규칙은 다음 단계에서 정합니다.
+- Firestore 규칙 초안은 `firestore.rules`에 있으며, 실제 배포와 권한 검증은 다음 단계에서 진행합니다.
 - 링크 자동 추출의 지원 사이트와 처리 방식은 실제 공고로 검증한 뒤 정합니다.
 - 패턴 목록은 설계 후보이며 실제 구조와 검증을 확인한 뒤 확정합니다.

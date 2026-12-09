@@ -1,73 +1,94 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { createDemoData } from './data/demo.js';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { todayKey } from './domain/dates.js';
-import { STATUSES } from './domain/jobs.js';
+import { createId } from './domain/records.js';
+import { errorMessage } from './domain/errors.js';
 import { navigate, useRoute } from './hooks/useRoute.js';
+import useFirebaseAuth from './hooks/useFirebaseAuth.js';
+import useJobs from './hooks/useJobs.js';
+import { createJobRepository } from './services/jobRepository.js';
 import Layout from './components/Layout.jsx';
 import JobForm from './components/JobForm.jsx';
 import JobDetail from './components/JobDetail.jsx';
-import { Toast } from './components/ui.jsx';
+import { Button, Toast } from './components/ui.jsx';
+import AuthPage from './pages/AuthPage.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import JobsPage from './pages/JobsPage.jsx';
 import SchedulePage from './pages/SchedulePage.jsx';
 
 export default function App() {
+  const session = useFirebaseAuth();
+  const [demo, setDemo] = useState(false);
+  const repository = useMemo(() => session.user && session.services ? createJobRepository(session.services, session.user.uid) : null, [session.user?.uid, session.services]);
+  if (session.user && repository) return <Workspace key={session.user.uid} repository={repository} user={session.user} onExit={() => session.services.authSDK.signOut(session.services.auth)} />;
+  if (demo) return <Workspace key="demo" onExit={() => { setDemo(false); navigate('/dashboard'); }} />;
+  return <AuthPage session={session} onDemo={() => { navigate('/dashboard'); setDemo(true); }} />;
+}
+
+function Workspace({ repository = null, user = null, onExit }) {
   const [today, setToday] = useState(() => todayKey());
-  const [data, setData] = useState(() => createDemoData(today));
+  const data = useJobs(repository, today);
   const [form, setForm] = useState(null);
   const [toast, setToast] = useState(null);
+  const [exiting, setExiting] = useState(false);
   const route = useRoute();
   const page = route.startsWith('/jobs') ? 'jobs' : route === '/schedule' ? 'schedule' : 'dashboard';
   const selectedId = route.startsWith('/jobs/') ? route.slice(6) : null;
   const selectedJob = data.jobs.find((job) => job.id === selectedId);
   const clearToast = useCallback(() => setToast(null), []);
-
+  const preview = !repository;
+  const blocked = data.busy || data.loading || exiting;
   useEffect(() => {
     const refreshDate = () => setToday(todayKey());
     const interval = setInterval(refreshDate, 30_000);
     window.addEventListener('focus', refreshDate);
     return () => { clearInterval(interval); window.removeEventListener('focus', refreshDate); };
   }, []);
-
   useEffect(() => {
-    if (selectedId && !selectedJob && window.location.hash.slice(1) === route) { navigate('/jobs'); setToast({ message: '해당 공고를 찾지 못했어요.' }); }
-  }, [selectedId, selectedJob, route]);
+    if (!data.loading && !data.error && selectedId && !selectedJob && window.location.hash.slice(1) === route) {
+      navigate('/jobs'); setToast({ message: '해당 공고를 찾지 못했어요.' });
+    }
+  }, [selectedId, selectedJob, route, data.loading, data.error]);
 
-  const saveJob = (value, editingId) => {
-    const now = new Date().toISOString();
-    const id = editingId ?? crypto.randomUUID();
-    setData((current) => ({ ...current, jobs: editingId ? current.jobs.map((job) => job.id === editingId ? { ...job, ...value, id, status: job.status, history: job.history, updatedAt: now } : job) : [{ ...value, id, status: '관심', history: [], createdAt: now, updatedAt: now }, ...current.jobs] }));
-    setForm(null); navigate(`/jobs/${id}`);
-    setToast({ message: editingId ? '미리보기 공고 정보를 수정했어요.' : '미리보기 목록에 새로운 기회를 담았어요.' });
+  const saveJob = async (value, editingId, newId, revision) => {
+    const record = editingId ? await data.update(editingId, { type: 'edit', value }, revision) : await data.create(newId, value);
+    setForm(null); navigate(`/jobs/${record.id}`);
+    setToast({ message: preview ? '미리보기에 반영했어요. 새로고침하면 초기화됩니다.' : '공고를 저장했어요.' });
   };
-
-  const toggleTask = (id) => {
+  const report = (failure) => setToast({ message: errorMessage(failure) });
+  const toggleTask = async (id, expected) => {
     const task = data.tasks.find((item) => item.id === id);
     if (!task) return;
-    const next = !task.completed;
-    setData((current) => ({ ...current, tasks: current.tasks.map((item) => item.id === id ? { ...item, completed: next } : item) }));
-    setToast({ message: next ? '할 일을 완료했어요. 한 칸 더 나아갔네요.' : '할 일을 다시 준비 목록에 넣었어요.', action: { label: '되돌리기', onClick: () => { setData((current) => ({ ...current, tasks: current.tasks.map((item) => item.id === id && item.completed === next ? { ...item, completed: !next } : item) })); setToast(null); } } });
+    const before = expected ?? task.completed;
+    try {
+      await data.update(task.jobId, { type: 'task', id, expected: before });
+      setToast({ message: before ? '할 일을 다시 준비 목록에 넣었어요.' : '할 일을 완료했어요.', action: { label: '되돌리기', onClick: () => toggleTask(id, !before) } });
+    } catch (failure) { report(failure); }
   };
-
-  const changeStatus = (id, status) => {
-    if (!STATUSES.includes(status)) return;
-    const job = data.jobs.find((item) => item.id === id);
-    if (!job || job.status === status) return;
-    setData((current) => ({ ...current, jobs: current.jobs.map((item) => item.id === id ? { ...item, status, updatedAt: new Date().toISOString(), history: [...item.history, { id: crypto.randomUUID(), from: item.status, to: status, at: new Date().toISOString() }] } : item) }));
-    setToast({ message: `지원 상태를 변경했어요: ${status}` });
+  const changeStatus = async (id, status) => {
+    try { await data.update(id, { type: 'status', status, id: createId() }); setToast({ message: `지원 상태를 변경했어요: ${status}` }); }
+    catch (failure) { report(failure); }
   };
-
-  const deleteJob = (id) => {
-    setData((current) => ({ jobs: current.jobs.filter((item) => item.id !== id), tasks: current.tasks.filter((item) => item.jobId !== id), events: current.events.filter((item) => item.jobId !== id) }));
-    navigate('/jobs'); setToast({ message: '공고와 연결된 기록을 미리보기에서 삭제했어요.' });
+  const deleteJob = async (id) => {
+    try { await data.remove(id); navigate('/jobs'); setToast({ message: preview ? '미리보기에서 공고를 삭제했어요.' : '공고와 연결된 기록을 삭제했어요.' }); }
+    catch (failure) { report(failure); }
   };
-
-  return <><Layout page={page} today={today} jobCount={data.jobs.length} onAdd={() => setForm({ job: null })}>
-    {page === 'dashboard' && <Dashboard {...data} today={today} onToggleTask={toggleTask} onAdd={() => setForm({ job: null })} />}
-    {page === 'jobs' && <JobsPage jobs={data.jobs} today={today} onAdd={() => setForm({ job: null })} />}
-    {page === 'schedule' && <SchedulePage jobs={data.jobs} events={data.events} today={today} />}
+  const exit = async () => {
+    if (blocked) return;
+    setExiting(true);
+    try { await onExit(); }
+    catch (failure) { report(failure); setExiting(false); }
+  };
+  const reload = () => { setForm(null); setToast(null); data.refresh(); };
+  return <><Layout page={page} today={today} jobCount={data.jobs.length} onAdd={() => setForm({ job: null })} preview={preview} user={user} onExit={exit} onRefresh={reload} busy={blocked} readError={!!data.error && !preview}>
+    {data.error && <div className="data-error" role="alert"><strong>{data.error}</strong>{!preview && <Button variant="secondary" onClick={reload} disabled={blocked}>새로 불러오기</Button>}</div>}
+    {data.loading ? <div className="workspace-loading" role="status">나의 지원 기록을 불러오고 있어요…</div> : data.error && !data.jobs.length && !preview ? null : <fieldset className="workspace-controls" disabled={blocked || (!!data.error && !preview)} aria-busy={data.busy}>
+      {data.busy && <p className="save-status" role="status">{preview ? '변경 반영 중…' : '서버에 저장 중…'}</p>}
+      {page === 'dashboard' && <Dashboard {...data} today={today} onToggleTask={toggleTask} onAdd={() => setForm({ job: null })} />}
+      {page === 'jobs' && <JobsPage jobs={data.jobs} today={today} onAdd={() => setForm({ job: null })} />}
+      {page === 'schedule' && <SchedulePage jobs={data.jobs} events={data.events} today={today} />}
+    </fieldset>}
   </Layout>
-    {selectedJob && !form && <JobDetail job={selectedJob} today={today} tasks={data.tasks.filter((task) => task.jobId === selectedJob.id)} events={data.events.filter((event) => event.jobId === selectedJob.id)} onClose={() => navigate('/jobs')} onEdit={(job) => setForm({ job })} onDelete={deleteJob} onStatus={changeStatus} onToggleTask={toggleTask} />}
+    {selectedJob && !form && !data.loading && <JobDetail key={selectedJob.id} job={selectedJob} today={today} tasks={data.tasks.filter((task) => task.jobId === selectedJob.id)} events={data.events.filter((event) => event.jobId === selectedJob.id)} onClose={() => navigate('/jobs')} onEdit={(job) => setForm({ job })} onDelete={deleteJob} onStatus={changeStatus} onToggleTask={toggleTask} busy={blocked || !!data.error} preview={preview} />}
     {form && <JobForm job={form.job} jobs={data.jobs} onSave={saveJob} onClose={() => setForm(null)} />}
     <Toast message={toast?.message} action={toast?.action} onClose={clearToast} />
   </>;
