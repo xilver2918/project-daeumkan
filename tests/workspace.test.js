@@ -92,6 +92,15 @@ test('Facade 입력 검사 실패는 Repository 호출과 성공 이벤트를 �
   assert.equal(facade.getSnapshot().busy, false);
 });
 
+test('Facade에서도 같은 ID의 URL 등록 재시도는 허용하고 다른 ID의 중복 링크는 거절한다', async () => {
+  const facade = workspace(); await facade.refresh();
+  const value = { ...draft, sourceUrl: 'https://example.com/job?id=123' };
+  await facade.create('new-job', value); await facade.create('new-job', value);
+  assert.equal(facade.getSnapshot().records.length, 13);
+  await assert.rejects(facade.create('other-job', value), { code: 'daeumkan/invalid' });
+  assert.equal(facade.getSnapshot().records.length, 13);
+});
+
 test('Facade는 서버 저장 실패를 성공으로 알리지 않고 기존 기록을 보존한다', async () => {
   const facade = workspace(); await facade.refresh();
   const before = facade.getSnapshot().records;

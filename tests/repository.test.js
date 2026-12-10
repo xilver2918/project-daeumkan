@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createJobRepository } from '../src/services/jobRepository.js';
+import { createJobRepository, FirestoreJobRepositoryAdapter } from '../src/services/jobRepository.js';
 import { newRecord } from '../src/domain/records.js';
 
 const draft = { company: '검증 기업', title: '운영 인턴', sourceUrl: '', region: '전주', employmentType: '인턴', deadlineKind: 'unknown', deadline: '', notes: '' };
@@ -37,6 +37,14 @@ function fixture(initial = {}) {
 }
 
 const stored = () => newRecord(draft, 'account-a', now);
+
+test('Adapter는 SDK Snapshot과 Timestamp를 앱의 공고 기록으로 변환한다', () => {
+  const repository = new FirestoreJobRepositoryAdapter({ auth: {}, db: {}, storeSDK: {} }, 'account-a');
+  const timestamp = { toDate: () => new Date(now) };
+  const result = repository.read({ id: 'job-1', data: () => ({ ...stored(), createdAt: timestamp, updatedAt: timestamp }) });
+  assert.equal(result.id, 'job-1'); assert.equal(result.ownerId, 'account-a');
+  assert.equal(result.createdAt, now); assert.equal(result.updatedAt, now);
+});
 
 test('공고 생성 후 같은 등록 요청을 재시도해도 문서와 쓰기가 늘지 않는다', async () => {
   const { repository, documents, state } = fixture();
