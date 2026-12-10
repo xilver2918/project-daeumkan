@@ -1,3 +1,5 @@
+import { FirebaseRuntime } from './FirebaseRuntime.js';
+
 const SDK_VERSION = '13.4.0';
 const REQUIRED = ['apiKey', 'authDomain', 'projectId', 'appId'];
 
@@ -26,4 +28,3 @@ export function getFirebaseServices() {
     return { auth: authSDK.getAuth(app), db: storeSDK.getFirestore(app), authSDK, storeSDK };
   });
 }
-import { FirebaseRuntime } from './FirebaseRuntime.js';

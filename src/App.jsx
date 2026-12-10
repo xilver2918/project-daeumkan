@@ -5,7 +5,7 @@ import { errorMessage } from './domain/errors.js';
 import { navigate, useRoute } from './hooks/useRoute.js';
 import useFirebaseAuth from './hooks/useFirebaseAuth.js';
 import useJobs from './hooks/useJobs.js';
-import { createJobRepository } from './services/jobRepository.js';
+import { FirebaseWorkspaceFactory, PreviewWorkspaceFactory } from './application/WorkspaceFactory.js';
 import Layout from './components/Layout.jsx';
 import JobForm from './components/JobForm.jsx';
 import JobDetail from './components/JobDetail.jsx';
@@ -18,15 +18,17 @@ import SchedulePage from './pages/SchedulePage.jsx';
 export default function App() {
   const session = useFirebaseAuth();
   const [demo, setDemo] = useState(false);
-  const repository = useMemo(() => session.user && session.services ? createJobRepository(session.services, session.user.uid) : null, [session.user?.uid, session.services]);
-  if (session.user && repository) return <Workspace key={session.user.uid} repository={repository} user={session.user} onExit={() => session.services.authSDK.signOut(session.services.auth)} />;
-  if (demo) return <Workspace key="demo" onExit={() => { setDemo(false); navigate('/dashboard'); }} />;
+  const workspace = useMemo(() => session.user && session.services ? new FirebaseWorkspaceFactory(session.services, session.user.uid).createWorkspace() : null, [session.user?.uid, session.services]);
+  const previewWorkspace = useMemo(() => demo ? new PreviewWorkspaceFactory(todayKey()).createWorkspace() : null, [demo]);
+  useEffect(() => { if (session.user) setDemo(false); }, [session.user?.uid]);
+  if (session.user && workspace) return <Workspace key={session.user.uid} workspace={workspace} user={session.user} onExit={() => session.services.authSDK.signOut(session.services.auth)} />;
+  if (demo && previewWorkspace) return <Workspace key="demo" workspace={previewWorkspace} onExit={() => { setDemo(false); navigate('/dashboard'); }} />;
   return <AuthPage session={session} onDemo={() => { navigate('/dashboard'); setDemo(true); }} />;
 }
 
-function Workspace({ repository = null, user = null, onExit }) {
+function Workspace({ workspace, user = null, onExit }) {
   const [today, setToday] = useState(() => todayKey());
-  const data = useJobs(repository, today);
+  const data = useJobs(workspace);
   const [form, setForm] = useState(null);
   const [toast, setToast] = useState(null);
   const [exiting, setExiting] = useState(false);
@@ -35,8 +37,21 @@ function Workspace({ repository = null, user = null, onExit }) {
   const selectedId = route.startsWith('/jobs/') ? route.slice(6) : null;
   const selectedJob = data.jobs.find((job) => job.id === selectedId);
   const clearToast = useCallback(() => setToast(null), []);
-  const preview = !repository;
+  const preview = workspace.preview;
   const blocked = data.busy || data.loading || exiting;
+  useEffect(() => {
+    const notificationObserver = { update(event) {
+      if (event.type !== 'saved') return;
+      const messages = {
+        create: preview ? '미리보기에 반영했어요. 새로고침하면 초기화됩니다.' : '공고를 저장했어요.',
+        edit: preview ? '미리보기에 반영했어요. 새로고침하면 초기화됩니다.' : '공고를 저장했어요.',
+        remove: preview ? '미리보기에서 공고를 삭제했어요.' : '공고와 연결된 기록을 삭제했어요.',
+        status: `지원 상태를 변경했어요: ${event.record?.status}`,
+      };
+      if (messages[event.operation]) setToast({ message: messages[event.operation] });
+    } };
+    return workspace.events.register(notificationObserver);
+  }, [workspace, preview]);
   useEffect(() => {
     const refreshDate = () => setToday(todayKey());
     const interval = setInterval(refreshDate, 30_000);
@@ -52,24 +67,26 @@ function Workspace({ repository = null, user = null, onExit }) {
   const saveJob = async (value, editingId, newId, revision) => {
     const record = editingId ? await data.update(editingId, { type: 'edit', value }, revision) : await data.create(newId, value);
     setForm(null); navigate(`/jobs/${record.id}`);
-    setToast({ message: preview ? '미리보기에 반영했어요. 새로고침하면 초기화됩니다.' : '공고를 저장했어요.' });
   };
   const report = (failure) => setToast({ message: errorMessage(failure) });
-  const toggleTask = async (id, expected) => {
-    const task = data.tasks.find((item) => item.id === id);
-    if (!task) return;
-    const before = expected ?? task.completed;
+  const runTaskCommand = async (command, undo = false) => {
     try {
-      await data.update(task.jobId, { type: 'task', id, expected: before });
-      setToast({ message: before ? '할 일을 다시 준비 목록에 넣었어요.' : '할 일을 완료했어요.', action: { label: '되돌리기', onClick: () => toggleTask(id, !before) } });
+      const record = undo ? await data.undoCommand(command) : await data.executeCommand(command);
+      const completed = record.tasks.find((task) => task.id === command.taskId).completed;
+      setToast({ message: completed ? '할 일을 완료했어요.' : '할 일을 다시 준비 목록에 넣었어요.',
+        action: { label: '되돌리기', onClick: () => runTaskCommand(command, !undo) } });
     } catch (failure) { report(failure); }
   };
+  const toggleTask = async (id, expected) => {
+    try { await runTaskCommand(data.taskCommand(id, expected)); }
+    catch (failure) { report(failure); }
+  };
   const changeStatus = async (id, status) => {
-    try { await data.update(id, { type: 'status', status, id: createId() }); setToast({ message: `지원 상태를 변경했어요: ${status}` }); }
+    try { await data.update(id, { type: 'status', status, id: createId() }); }
     catch (failure) { report(failure); }
   };
   const deleteJob = async (id) => {
-    try { await data.remove(id); navigate('/jobs'); setToast({ message: preview ? '미리보기에서 공고를 삭제했어요.' : '공고와 연결된 기록을 삭제했어요.' }); }
+    try { await data.remove(id); navigate('/jobs'); }
     catch (failure) { report(failure); }
   };
   const exit = async () => {
