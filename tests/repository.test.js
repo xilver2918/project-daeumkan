@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createJobRepository } from '../src/services/jobRepository.js';
+import { newRecord } from '../src/domain/records.js';
+
+const draft = { company: '검증 기업', title: '운영 인턴', sourceUrl: '', region: '전주', employmentType: '인턴', deadlineKind: 'unknown', deadline: '', notes: '' };
+const now = '2026-12-10T09:00:00.000Z';
+
+// SDK 대역으로 저장 계층의 제어 흐름만 검사한다. 실제 Rules는 실행하지 않는다.
+function fixture(initial = {}) {
+  const documents = new Map(Object.entries(initial));
+  const auth = { currentUser: { uid: 'account-a' } };
+  const state = { writes: 0, failure: null, afterRead: null };
+  const snapshot = (id) => ({ id, exists: () => documents.has(id), data: () => structuredClone(documents.get(id)) });
+  const sdk = {
+    doc: (_db, ...path) => { assert.deepEqual(path.slice(0, 3), ['users', 'account-a', 'jobs']); return path[3]; },
+    collection: (_db, ...path) => { assert.deepEqual(path, ['users', 'account-a', 'jobs']); return path; },
+    serverTimestamp: () => now,
+    getDocsFromServer: async () => {
+      if (state.failure) throw state.failure;
+      state.afterRead?.();
+      return { docs: [...documents.keys()].map(snapshot) };
+    },
+    runTransaction: async (_db, operation) => {
+      const pending = [];
+      const result = await operation({
+        get: async (id) => { const result = snapshot(id); state.afterRead?.(); return result; },
+        set: (id, value) => pending.push(() => documents.set(id, structuredClone(value))),
+        delete: (id) => pending.push(() => documents.delete(id)),
+      });
+      if (state.failure) throw state.failure;
+      pending.forEach((write) => { write(); state.writes += 1; });
+      return result;
+    },
+  };
+  return { repository: createJobRepository({ auth, db: {}, storeSDK: sdk }, 'account-a'), documents, auth, state };
+}
+
+const stored = () => newRecord(draft, 'account-a', now);
+
+test('공고 생성 후 같은 등록 요청을 재시도해도 문서와 쓰기가 늘지 않는다', async () => {
+  const { repository, documents, state } = fixture();
+  await repository.create('job-1', draft);
+  const again = await repository.create('job-1', draft);
+  assert.equal(again.id, 'job-1');
+  assert.equal(documents.size, 1);
+  assert.equal(state.writes, 1);
+  await assert.rejects(repository.create('job-1', { ...draft, title: '다른 공고' }), { code: 'daeumkan/conflict' });
+  assert.equal(documents.get('job-1').title, draft.title);
+});
+
+test('상태 변경은 이력과 revision을 함께 저장하고 같은 상태는 다시 쓰지 않는다', async () => {
+  const { repository, documents, state } = fixture({ 'job-1': stored() });
+  await repository.update('job-1', 0, { type: 'status', status: '지원 완료', id: 'history-1' });
+  const record = documents.get('job-1');
+  assert.equal(record.status, '지원 완료');
+  assert.equal(record.revision, 1);
+  assert.deepEqual(record.history.map(({ from, to }) => ({ from, to })), [{ from: '관심', to: '지원 완료' }]);
+  await repository.update('job-1', 1, { type: 'status', status: '지원 완료', id: 'history-2' });
+  assert.equal(state.writes, 1);
+});
+
+test('오래된 revision으로 수정하거나 삭제하면 저장된 기록을 보존한다', async () => {
+  const record = { ...stored(), revision: 2 };
+  const { repository, documents, state } = fixture({ 'job-1': record });
+  await assert.rejects(repository.update('job-1', 1, { type: 'edit', value: { ...draft, title: '변경' } }), { code: 'daeumkan/conflict' });
+  await assert.rejects(repository.remove('job-1', 1), { code: 'daeumkan/conflict' });
+  assert.deepEqual(documents.get('job-1'), record);
+  assert.equal(state.writes, 0);
+});
+
+test('저장 실패를 호출자에게 전달하고 같은 공고 ID로 재시도할 수 있다', async () => {
+  const { repository, documents, state } = fixture();
+  state.failure = Object.assign(new Error('offline'), { code: 'unavailable' });
+  await assert.rejects(repository.create('job-1', draft), { code: 'unavailable' });
+  assert.equal(documents.size, 0);
+  state.failure = null;
+  await repository.create('job-1', draft);
+  assert.equal(documents.size, 1);
+});
+
+test('조회한 다른 소유자 데이터나 잘못된 기록을 화면에 반환하지 않는다', async () => {
+  for (const invalid of [{ ...stored(), ownerId: 'account-b' }, { ...stored(), revision: -1 }]) {
+    const { repository } = fixture({ 'job-1': invalid });
+    await assert.rejects(repository.load(), { code: 'daeumkan/data' });
+  }
+});
+
+test('로그아웃 후에는 조회와 새 쓰기 요청을 시작하지 않는다', async () => {
+  const { repository, auth, state } = fixture();
+  auth.currentUser = null;
+  await assert.rejects(repository.load(), { code: 'daeumkan/session' });
+  await assert.rejects(repository.create('job-1', draft), { code: 'daeumkan/session' });
+  assert.equal(state.writes, 0);
+});
+
+test('조회 응답을 기다리는 동안 계정이 바뀌면 이전 계정의 결과를 반환하지 않는다', async () => {
+  const { repository, auth, state } = fixture({ 'job-1': stored() });
+  state.afterRead = () => { auth.currentUser = { uid: 'account-b' }; };
+  await assert.rejects(repository.load(), { code: 'daeumkan/session' });
+});
+
+for (const operation of ['create', 'update', 'remove']) {
+  test(`${operation}: 트랜잭션 조회 중 계정이 바뀌면 쓰기 전에 중단한다`, async () => {
+    const { repository, auth, documents, state } = fixture(operation === 'create' ? {} : { 'job-1': stored() });
+    const before = [...documents.entries()];
+    state.afterRead = () => { auth.currentUser = { uid: 'account-b' }; };
+    const request = operation === 'create' ? repository.create('job-1', draft)
+      : operation === 'update' ? repository.update('job-1', 0, { type: 'edit', value: { ...draft, title: '변경' } })
+        : repository.remove('job-1', 0);
+    await assert.rejects(request, { code: 'daeumkan/session' });
+    assert.equal(state.writes, 0);
+    assert.deepEqual([...documents.entries()], before);
+  });
+}

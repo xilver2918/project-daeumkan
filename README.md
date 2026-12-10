@@ -34,7 +34,7 @@ React + JavaScript + Vite 화면에 이메일 회원가입·로그인 UI와 Fire
 
 Firebase를 연결할 때는 `.env.example`을 `.env.local`로 복사하고 웹 앱 설정 4개를 입력합니다. Authentication의 이메일·비밀번호 로그인을 활성화하고 Firestore를 만든 뒤 `firestore.rules`를 배포해야 합니다. 저장 경로는 `users/{uid}/jobs/{jobId}`이며, 할 일·일정·이력은 해당 공고 문서에 함께 보관합니다. SDK는 버전을 고정한 공식 CDN 모듈을 사용하므로 실제 연결에는 인터넷이 필요합니다.
 
-기존 핵심 규칙 테스트 9개와 빌드는 통과했습니다. 실제 계정의 로그인·재로그인 후 데이터 유지·다른 사용자 접근 거절은 프로젝트 연결 후 확인해야 합니다. 현재 자동화 테스트는 Firestore Security Rules를 실행하는 테스트가 아닙니다.
+핵심 규칙 9개와 저장 계층 10개, 총 19개 테스트와 빌드는 통과했습니다. 저장 계층 테스트는 SDK 대역으로 충돌·재시도·계정 변경 처리를 확인합니다. 실제 계정의 로그인·재로그인 후 데이터 유지·다른 사용자 접근 거절은 프로젝트 연결 후 확인해야 합니다. 현재 자동화 테스트는 Firestore Security Rules를 실행하는 테스트가 아닙니다.
 
 ### 지금 확인할 수 있는 기능
 
@@ -91,6 +91,7 @@ Firebase 프로젝트 생성·설정 → 실제 인증·저장·Security Rules �
 
 ### 문서
 
+- [저장 계층 검증과 계정 변경 처리 보완](docs/implementation-03.md)
 - [요구사항별 진행 현황](docs/progress-tracker.md): 과제 조건과 서비스 기능별 진행표
 - [2차 인증·저장 연결 준비 기록](docs/implementation-02.md): 변경 이유·코드·검증 범위·커밋 비교
 - [사용 흐름과 구현 계획](docs/flow-plan.md)

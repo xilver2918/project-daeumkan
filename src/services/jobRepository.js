@@ -29,6 +29,7 @@ export function createJobRepository({ auth, db, storeSDK: sdk }, uid) {
       const result = await sdk.runTransaction(db, async (transaction) => {
         assertSession();
         const current = await transaction.get(document);
+        assertSession();
         // A retry of the same form keeps its original document ID.
         if (current.exists()) {
           const existing = read(current);
@@ -47,6 +48,7 @@ export function createJobRepository({ auth, db, storeSDK: sdk }, uid) {
       const result = await sdk.runTransaction(db, async (transaction) => {
         assertSession();
         const snapshot = await transaction.get(document);
+        assertSession();
         if (!snapshot.exists()) throw appError('daeumkan/missing', '삭제된 공고입니다. 새로 불러와 확인해주세요.');
         const current = read(snapshot);
         const next = reviseRecord(current, revision, action, now);
@@ -65,6 +67,7 @@ export function createJobRepository({ auth, db, storeSDK: sdk }, uid) {
       await sdk.runTransaction(db, async (transaction) => {
         assertSession();
         const snapshot = await transaction.get(document);
+        assertSession();
         if (!snapshot.exists()) return;
         if (read(snapshot).revision !== revision) throw appError('daeumkan/conflict', '다른 창에서 공고가 변경되었어요. 새로 불러온 뒤 삭제해주세요.');
         transaction.delete(document);
