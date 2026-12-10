@@ -1,18 +1,23 @@
 import { STATUSES, validateJob } from './jobs.js';
 import { appError } from './errors.js';
 import { ApplicationProgress } from './applicationState.js';
+import { mergeGeneratedTasks, TASK_LIMIT, validStoredTask } from './tasks.js';
 
 export const emptyData = () => ({ jobs: [], tasks: [], events: [] });
 const FIELDS = ['company', 'title', 'sourceUrl', 'region', 'employmentType', 'deadlineKind', 'deadline', 'notes'];
 export const jobFields = (value) => Object.fromEntries(FIELDS.map((key) => [key, value[key]]));
+export const creationMatches = (record, value) => Object.entries(jobFields(value)).every(([key, field]) => record[key] === field)
+  && (record.taskAutomation ?? false) === (value.taskAutomation ?? false);
 
 export function createId() {
   if (globalThis.crypto.randomUUID) return globalThis.crypto.randomUUID();
   return [...globalThis.crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export function newRecord(value, ownerId, now) {
-  return { ...jobFields(value), ownerId, status: '관심', history: [], tasks: [], events: [], revision: 0, createdAt: now, updatedAt: now };
+export function newRecord(value, ownerId, now, id = '') {
+  const taskAutomation = value.taskAutomation === true;
+  const tasks = taskAutomation ? mergeGeneratedTasks([], new ApplicationProgress('관심').taskTemplates(), id) : [];
+  return { ...jobFields(value), ownerId, status: '관심', taskAutomation, history: [], tasks, events: [], revision: 0, createdAt: now, updatedAt: now };
 }
 
 export function reviseRecord(record, expectedRevision, action, now) {
@@ -39,7 +44,8 @@ export function checkRecord(record, ownerId) {
   if (record.sourceUrl.length > 2048 || record.region.length > 80 || !['인턴', '신입', '계약직', '현장실습', '기타'].includes(record.employmentType)) invalid();
   if (![record.createdAt, record.updatedAt].every((date) => typeof date === 'string' && Number.isFinite(Date.parse(date)))) invalid();
   if (!Array.isArray(record.history) || record.history.length > 200 || record.history.some((item) => !item || typeof item.id !== 'string' || !STATUSES.includes(item.from) || !STATUSES.includes(item.to) || !Number.isFinite(Date.parse(item.at)))) invalid();
-  if (!Array.isArray(record.tasks) || record.tasks.length > 200 || record.tasks.some((item) => !item || !['id', 'title', 'dueDate', 'dueTime'].every((key) => typeof item[key] === 'string') || typeof item.completed !== 'boolean')) invalid();
+  if (record.taskAutomation !== undefined && typeof record.taskAutomation !== 'boolean') invalid();
+  if (!Array.isArray(record.tasks) || record.tasks.length > TASK_LIMIT || record.tasks.some((item) => !validStoredTask(item)) || new Set(record.tasks.map((task) => task.id)).size !== record.tasks.length) invalid();
   if (!Array.isArray(record.events) || record.events.length > 100 || record.events.some((item) => !item || !['id', 'title', 'date', 'time'].every((key) => typeof item[key] === 'string'))) invalid();
   return record;
 }

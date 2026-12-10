@@ -1,6 +1,6 @@
 import { createDemoData } from '../data/demo.js';
 import { appError } from '../domain/errors.js';
-import { checkRecord, jobFields, newRecord, reviseRecord } from '../domain/records.js';
+import { checkRecord, creationMatches, newRecord, reviseRecord } from '../domain/records.js';
 
 export function demoRecords(today) {
   const data = createDemoData(today);
@@ -23,10 +23,10 @@ export class MemoryJobRepository {
     if (typeof id !== 'string' || !/^[a-zA-Z0-9-]{1,128}$/.test(id)) throw appError('daeumkan/id', '올바르지 않은 공고 번호입니다.');
     const existing = this.#records.get(id);
     if (existing) {
-      if (Object.entries(jobFields(value)).every(([key, field]) => existing[key] === field)) return structuredClone(existing);
+      if (creationMatches(existing, value)) return structuredClone(existing);
       throw appError('daeumkan/conflict', '이미 저장된 공고입니다. 새로 불러와 확인해주세요.');
     }
-    const record = { ...newRecord(value, 'demo', this.clock()), id };
+    const record = { ...newRecord(value, 'demo', this.clock(), id), id };
     checkRecord(record, 'demo');
     this.#records.set(id, record);
     return structuredClone(record);

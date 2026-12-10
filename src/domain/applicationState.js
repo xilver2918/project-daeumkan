@@ -1,5 +1,6 @@
 import { daysUntil } from './dates.js';
 import { appError } from './errors.js';
+import { TASK_TEMPLATES } from './tasks.js';
 
 export const STATUSES = Object.freeze(['관심', '지원 완료', '서류 합격', '면접', '최종 합격', '불합격', '지원 취소']);
 export const CLOSED_STATUSES = new Set(['최종 합격', '불합격', '지원 취소']);
@@ -11,9 +12,11 @@ class ApplicationState {
   countsInProgress() { return false; }
   deadlineSoon() { return false; }
   visibleTasks(tasks) { return tasks.filter((task) => !task.completed); }
+  taskTemplates() { return []; }
 }
 
 export class InterestedState extends ApplicationState {
+  taskTemplates() { return TASK_TEMPLATES.interested; }
   deadlineSoon(job, today) {
     const remaining = daysUntil(job.deadline, today);
     return job.deadlineKind === 'date' && remaining !== null && remaining >= 0 && remaining <= 3;
@@ -22,6 +25,10 @@ export class InterestedState extends ApplicationState {
 
 export class InProgressState extends ApplicationState {
   countsInProgress() { return true; }
+  taskTemplates() {
+    return this.status === '지원 완료' ? TASK_TEMPLATES.submitted
+      : this.status === '면접' ? TASK_TEMPLATES.interview : TASK_TEMPLATES.followup;
+  }
 }
 
 export class ClosedState extends ApplicationState {
@@ -45,6 +52,7 @@ export class ApplicationProgress {
   countsInProgress() { return this.#state.countsInProgress(); }
   deadlineSoon(job, today) { return this.#state.deadlineSoon(job, today); }
   visibleTasks(tasks) { return this.#state.visibleTasks(tasks); }
+  taskTemplates() { return this.#state.taskTemplates(); }
 
   changeTo(status) {
     if (status === this.status) return false;

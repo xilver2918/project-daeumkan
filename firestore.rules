@@ -1,12 +1,77 @@
 rules_version = '2';
+// users/{uid}/jobs/{jobId}: owner-only job documents.
+// Required fields: company/title/sourceUrl/region/employmentType/deadlineKind/deadline/notes (bounded strings),
+// ownerId (immutable UID), status (7 labels), history/tasks/events (bounded lists), revision (nonnegative int),
+// createdAt (immutable timestamp), updatedAt (request.time). Optional taskAutomation: bool, legacy default false.
+// A task has id/title/dueDate/dueTime/completed; optional templateKey/userEdited/deleted retain automatic-task edits.
+// Creates validate every initial entry. Updates validate every inserted/changed entry (at most 2 tasks,
+// 1 history item, 1 event per operation); unchanged legacy entries are preserved, not retroactively certified.
 service cloud.firestore {
   match /databases/{database}/documents {
     function isOwner(uid) {
       return request.auth != null && request.auth.uid == uid;
     }
+    function validStatus(status) {
+      return status in ['관심', '지원 완료', '서류 합격', '면접', '최종 합격', '불합격', '지원 취소'];
+    }
+    function validDate(date) {
+      // Format validation; logical calendar-date validation also runs in the app.
+      return date is string && (date == '' || date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'));
+    }
+    function validTask(t, jobId) {
+      let required = ['id', 'title', 'dueDate', 'dueTime', 'completed'];
+      let allowed = required.concat(['templateKey', 'userEdited', 'deleted', 'jobId']);
+      let key = t.get('templateKey', '');
+      return t is map && t.keys().hasAll(required) && t.keys().hasOnly(allowed)
+        && t.id is string && t.id.matches('[a-zA-Z0-9-]{1,200}')
+        && t.title is string && t.title.size() > 0 && t.title.size() <= 120
+        && validDate(t.dueDate) && t.dueTime is string
+        && (t.dueTime == '' || (t.dueDate != '' && t.dueTime.matches('([01][0-9]|2[0-3]):[0-5][0-9]')))
+        && t.completed is bool && t.get('userEdited', false) is bool && t.get('deleted', false) is bool
+        && key in ['', 'application-review', 'application-prepare', 'receipt-check', 'next-stage-check', 'followup-details', 'followup-prepare', 'interview-details', 'interview-prepare']
+        && (key == '' || t.id == 'auto-' + jobId + '-' + key)
+        && (!('jobId' in t) || t.jobId == jobId);
+    }
+    function validTaskBatch(items, jobId) {
+      return items.size() <= 2 && (items.size() < 1 || validTask(items[0], jobId))
+        && (items.size() < 2 || validTask(items[1], jobId));
+    }
+    function validHistory(h) {
+      return h is map && h.keys().hasAll(['id', 'from', 'to', 'at']) && h.keys().hasOnly(['id', 'from', 'to', 'at'])
+        && h.id is string && h.id.size() > 0 && h.id.size() <= 128
+        && validStatus(h.from) && validStatus(h.to) && h.from != h.to
+        && h.at is string && h.at.size() <= 40 && h.at.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}T.*Z');
+    }
+    function validEvent(e, jobId) {
+      return e is map && e.keys().hasAll(['id', 'title', 'date', 'time'])
+        && e.keys().hasOnly(['id', 'title', 'date', 'time', 'notes', 'jobId'])
+        && e.id is string && e.id.size() > 0 && e.id.size() <= 128
+        && e.title is string && e.title.size() > 0 && e.title.size() <= 120
+        && validDate(e.date) && e.date != '' && e.time is string
+        && (e.time == '' || e.time.matches('([01][0-9]|2[0-3]):[0-5][0-9]'))
+        && e.get('notes', '') is string && e.get('notes', '').size() <= 2000
+        && (!('jobId' in e) || e.jobId == jobId);
+    }
+    function validChangedEntries(d, jobId) {
+      let tasks = d.tasks.removeAll(resource.data.tasks);
+      let history = d.history.removeAll(resource.data.history);
+      let events = d.events.removeAll(resource.data.events);
+      return validTaskBatch(tasks, jobId)
+        && history.size() <= 1 && (history.size() == 0 || validHistory(history[0]))
+        && events.size() <= 1 && (events.size() == 0 || validEvent(events[0], jobId));
+    }
+    function validInitialTasks(d, jobId) {
+      return validTaskBatch(d.tasks, jobId)
+        && ((!d.get('taskAutomation', false) && d.tasks.size() == 0)
+          || (d.get('taskAutomation', false) && d.tasks.size() == 2
+            && d.tasks[0].templateKey == 'application-review' && d.tasks[1].templateKey == 'application-prepare'
+            && d.tasks[0].completed == false && d.tasks[1].completed == false
+            && d.tasks[0].get('deleted', false) == false && d.tasks[1].get('deleted', false) == false));
+    }
     function validJob(d, uid) {
       let fields = ['company', 'title', 'sourceUrl', 'region', 'employmentType', 'deadlineKind', 'deadline', 'notes', 'ownerId', 'status', 'history', 'tasks', 'events', 'revision', 'createdAt', 'updatedAt'];
-      return d.keys().hasAll(fields) && d.keys().hasOnly(fields)
+      return d.keys().hasAll(fields) && d.keys().hasOnly(fields.concat(['taskAutomation']))
+        && d.get('taskAutomation', false) is bool
         && d.ownerId == uid
         && d.company is string && d.company.size() > 0 && d.company.size() <= 80
         && d.title is string && d.title.size() > 0 && d.title.size() <= 120
@@ -29,9 +94,11 @@ service cloud.firestore {
       allow read: if isOwner(uid);
       allow create: if isOwner(uid) && validJob(request.resource.data, uid)
         && request.resource.data.revision == 0 && request.resource.data.status == '관심'
-        && request.resource.data.history.size() == 0 && request.resource.data.tasks.size() == 0 && request.resource.data.events.size() == 0
+        && request.resource.data.history.size() == 0 && request.resource.data.events.size() == 0
+        && validInitialTasks(request.resource.data, jobId)
         && request.resource.data.createdAt == request.time;
       allow update: if isOwner(uid) && validJob(request.resource.data, uid)
+        && validChangedEntries(request.resource.data, jobId)
         && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.revision == resource.data.revision + 1;

@@ -18,6 +18,7 @@ export default function JobForm({ job, jobs, onClose, onSave }) {
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [taskAutomation, setTaskAutomation] = useState(true);
   const change = (event) => { const { name, value } = event.target; setValues((current) => ({ ...current, [name]: value })); setErrors((current) => ({ ...current, [name]: '' })); };
   const inputProps = (name) => ({ id: name, name, value: values[name], onChange: change, 'aria-invalid': !!errors[name], 'aria-describedby': errors[name] ? `${name}-error` : undefined });
   const submit = async (event) => {
@@ -27,7 +28,7 @@ export default function JobForm({ job, jobs, onClose, onSave }) {
     setErrors(result.errors);
     if (Object.keys(result.errors).length) { document.getElementById(Object.keys(result.errors)[0])?.focus(); return; }
     locked.current = true; setSubmitting(true); setSaveError('');
-    try { await onSave(result.value, job?.id, newId.current, job?.revision); }
+    try { await onSave(job ? result.value : { ...result.value, taskAutomation }, job?.id, newId.current, job?.revision); }
     catch (failure) { setSaveError(errorMessage(failure)); setSubmitting(false); locked.current = false; }
   };
   return <Dialog title={job ? '공고 정보 수정' : '새로운 기회 담기'} description="공고 링크와 정보를 입력해 나만의 지원 기록을 시작하세요." onClose={submitting ? () => {} : onClose} wide>
@@ -39,6 +40,7 @@ export default function JobForm({ job, jobs, onClose, onSave }) {
         <Field label="접수 마감일" name="deadline" error={errors.deadline}><input {...inputProps('deadline')} type="date" disabled={values.deadlineKind !== 'date'} required={values.deadlineKind === 'date'} /></Field>
       </div>
       <Field label="나의 메모" name="notes" error={errors.notes}><textarea {...inputProps('notes')} rows={3} maxLength={2000} placeholder="지원 자격, 준비할 서류, 관심 있는 이유 등을 적어보세요." /><small className="character-count">{values.notes.length} / 2,000</small></Field>
+      {!job && <div className="task-option"><label><input type="checkbox" checked={taskAutomation} onChange={(event) => setTaskAutomation(event.target.checked)} disabled={submitting} />기본 준비할 일 함께 만들기</label><p>공고 확인·지원 준비 항목을 만들고, 이후 지원 상태에 맞는 할 일을 추가해요. 기한은 직접 정할 수 있어요.</p></div>}
       {saveError && <p className="field-error" role="alert">{saveError}</p>}
       <div className="form-footer"><span>* 필수 입력 항목</span><div><Button variant="secondary" type="button" onClick={onClose} disabled={submitting}>취소</Button><Button type="submit" disabled={submitting}>{submitting ? '반영 중…' : job ? '수정 내용 반영' : '공고 담기'}</Button></div></div>
     </form>

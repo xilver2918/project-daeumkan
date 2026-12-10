@@ -78,7 +78,10 @@ export class JobFacade {
   }
 
   create(id, value) {
-    return this.#write(() => this.repository.create(id, this.#input(value, id)),
+    return this.#write(() => {
+      if (value.taskAutomation !== undefined && typeof value.taskAutomation !== 'boolean') throw appError('daeumkan/invalid', '할 일 자동 생성 옵션을 확인해주세요.');
+      return this.repository.create(id, { ...this.#input(value, id), taskAutomation: value.taskAutomation ?? false });
+    },
       (items, record) => [record, ...items.filter((item) => item.id !== record.id)], 'create');
   }
 

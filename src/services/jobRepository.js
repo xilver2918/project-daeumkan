@@ -1,5 +1,5 @@
 import { appError } from '../domain/errors.js';
-import { checkRecord, jobFields, newRecord, reviseRecord } from '../domain/records.js';
+import { checkRecord, creationMatches, newRecord, reviseRecord } from '../domain/records.js';
 
 export class FirestoreJobRepositoryAdapter {
   constructor({ auth, db, storeSDK }, uid) {
@@ -38,7 +38,7 @@ export class FirestoreJobRepositoryAdapter {
 
   async create(id, value) {
     const document = this.document(id);
-    const record = newRecord(value, this.uid, new Date().toISOString());
+    const record = newRecord(value, this.uid, new Date().toISOString(), id);
     checkRecord(record, this.uid);
     const result = await this.sdk.runTransaction(this.db, async (transaction) => {
       this.assertSession();
@@ -46,7 +46,7 @@ export class FirestoreJobRepositoryAdapter {
       this.assertSession();
       if (current.exists()) {
         const existing = this.read(current);
-        if (Object.entries(jobFields(value)).every(([key, field]) => existing[key] === field)) return existing;
+        if (creationMatches(existing, value)) return existing;
         throw appError('daeumkan/conflict', '이미 저장된 공고입니다. 새로 불러와 확인해주세요.');
       }
       transaction.set(document, { ...record, createdAt: this.sdk.serverTimestamp(), updatedAt: this.sdk.serverTimestamp() });
