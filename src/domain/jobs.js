@@ -1,7 +1,8 @@
 import { daysUntil, validDate, weekDates } from './dates.js';
+import { ApplicationProgress } from './applicationState.js';
+import { JobOrdering, jobOrderingStrategies } from './jobOrdering.js';
 
-export const STATUSES = ['관심', '지원 완료', '서류 합격', '면접', '최종 합격', '불합격', '지원 취소'];
-export const CLOSED_STATUSES = new Set(['최종 합격', '불합격', '지원 취소']);
+export { STATUSES, CLOSED_STATUSES } from './applicationState.js';
 export const DEADLINE_KINDS = {
   date: '날짜 지정', rolling: '상시 채용', filled: '채용 시 마감', unknown: '마감일 미확인',
 };
@@ -47,15 +48,14 @@ export function deadlineLabel(job, today) {
 }
 
 export function isDeadlineSoon(job, today) {
-  const remaining = daysUntil(job.deadline, today);
-  return job.status === '관심' && job.deadlineKind === 'date' && remaining !== null && remaining >= 0 && remaining <= 3;
+  return new ApplicationProgress(job.status).deadlineSoon(job, today);
 }
 
 export function dashboardSummary(jobs, events, today) {
   const week = new Set(weekDates(today));
-  const activeIds = new Set(jobs.filter((job) => !CLOSED_STATUSES.has(job.status)).map((job) => job.id));
+  const activeIds = new Set(jobs.filter((job) => new ApplicationProgress(job.status).isActive()).map((job) => job.id));
   return {
-    active: jobs.filter((job) => job.status !== '관심' && !CLOSED_STATUSES.has(job.status)).length,
+    active: jobs.filter((job) => new ApplicationProgress(job.status).countsInProgress()).length,
     urgent: jobs.filter((job) => isDeadlineSoon(job, today)).length,
     events: events.filter((event) => activeIds.has(event.jobId) && week.has(event.date)).length,
   };
@@ -67,19 +67,10 @@ export function filterJobs(jobs, { query = '', status = '전체', region = '전�
     (!needle || `${job.company} ${job.title} ${job.notes}`.toLocaleLowerCase().includes(needle)) &&
     (status === '전체' || job.status === status) &&
     (region === '전체' || job.region === region));
-  if (sort === 'deadline') {
-    return result.sort((a, b) => {
-      const rank = (job) => {
-        const remaining = job.deadlineKind === 'date' ? daysUntil(job.deadline, today) : null;
-        return remaining === null || remaining < 0 || CLOSED_STATUSES.has(job.status) ? Infinity : remaining;
-      };
-      return rank(a) - rank(b) || b.createdAt.localeCompare(a.createdAt);
-    });
-  }
-  return result.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return new JobOrdering(jobOrderingStrategies[sort] ?? jobOrderingStrategies.recent).sort(result, today);
 }
 
 export function visibleTasks(tasks, jobs) {
-  const active = new Set(jobs.filter((job) => !CLOSED_STATUSES.has(job.status)).map((job) => job.id));
-  return tasks.filter((task) => !task.completed && active.has(task.jobId));
+  const states = new Map(jobs.map((job) => [job.id, new ApplicationProgress(job.status)]));
+  return tasks.filter((task) => states.get(task.jobId)?.visibleTasks([task]).length);
 }

@@ -1,5 +1,6 @@
 import { STATUSES, validateJob } from './jobs.js';
 import { appError } from './errors.js';
+import { ApplicationProgress } from './applicationState.js';
 
 export const emptyData = () => ({ jobs: [], tasks: [], events: [] });
 const FIELDS = ['company', 'title', 'sourceUrl', 'region', 'employmentType', 'deadlineKind', 'deadline', 'notes'];
@@ -19,10 +20,10 @@ export function reviseRecord(record, expectedRevision, action, now) {
   let next;
   if (action.type === 'edit') next = { ...record, ...jobFields(action.value) };
   else if (action.type === 'status') {
-    if (!STATUSES.includes(action.status)) throw appError('daeumkan/invalid', '올바른 지원 상태를 선택해주세요.');
-    if (record.status === action.status) return record;
+    const progress = new ApplicationProgress(record.status);
+    if (!progress.changeTo(action.status)) return record;
     if (record.history.length >= 200) throw appError('daeumkan/limit', '상태 이력을 200개까지 저장할 수 있어요.');
-    next = { ...record, status: action.status, history: [...record.history, { id: action.id, from: record.status, to: action.status, at: now }] };
+    next = { ...record, status: progress.status, history: [...record.history, { id: action.id, from: record.status, to: progress.status, at: now }] };
   } else if (action.type === 'task') {
     const task = record.tasks.find((item) => item.id === action.id);
     if (!task || task.completed !== action.expected) throw appError('daeumkan/conflict', '할 일의 상태가 바뀌었어요. 새로 불러온 뒤 다시 시도해주세요.');
