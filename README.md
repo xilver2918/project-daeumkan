@@ -28,6 +28,8 @@
 
 ## 현재 상태
 
+2026-12-10 기준 전체 과제 진행률은 약 35%로 추정합니다. 공식 배점에 따른 수치가 아니라 실제 동작·패턴·검증·배포·제출 자료까지 포함한 개발 계획상의 추정입니다. [요구사항별 진행표](docs/progress-tracker.md)에서 완료 범위와 남은 조건을 확인할 수 있습니다.
+
 React + JavaScript + Vite 화면에 이메일 회원가입·로그인 UI와 Firebase Authentication·Cloud Firestore 연결 코드를 추가했습니다. 실제 Firebase 프로젝트 설정과 보안 규칙 배포·검증은 아직 진행 전입니다. 설정이 없으면 로그인 준비 안내를 표시하며, 별도로 선택하는 미리보기에서는 예시 데이터만 사용하고 새로고침 시 초기화됩니다.
 
 Firebase를 연결할 때는 `.env.example`을 `.env.local`로 복사하고 웹 앱 설정 4개를 입력합니다. Authentication의 이메일·비밀번호 로그인을 활성화하고 Firestore를 만든 뒤 `firestore.rules`를 배포해야 합니다. 저장 경로는 `users/{uid}/jobs/{jobId}`이며, 할 일·일정·이력은 해당 공고 문서에 함께 보관합니다. SDK는 버전을 고정한 공식 CDN 모듈을 사용하므로 실제 연결에는 인터넷이 필요합니다.
@@ -89,6 +91,8 @@ Firebase 프로젝트 생성·설정 → 실제 인증·저장·Security Rules �
 
 ### 문서
 
+- [요구사항별 진행 현황](docs/progress-tracker.md): 과제 조건과 서비스 기능별 진행표
+- [2차 인증·저장 연결 준비 기록](docs/implementation-02.md): 변경 이유·코드·검증 범위·커밋 비교
 - [사용 흐름과 구현 계획](docs/flow-plan.md)
 - [다음칸 · UI 디자인 (Figma)](https://www.figma.com/design/h89F3wuz2RpCz8Y3GnWb6l?node-id=3-165): 초록 계열 대시보드의 그리드 개선 시안. 표시된 공고와 일정은 예시 데이터입니다.
 - [메인 화면 디자인 기준](docs/dashboard-design.md)
