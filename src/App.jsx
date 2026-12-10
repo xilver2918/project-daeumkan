@@ -50,6 +50,7 @@ function Workspace({ workspace, user = null, onExit }) {
         taskAdd: '할 일을 추가했어요.',
         taskEdit: '할 일을 수정했어요.',
         taskRemove: '할 일을 삭제했어요.',
+        taskAutomation: event.record?.taskAutomation ? '상태에 맞는 기본 할 일을 추가해요.' : '기본 할 일의 자동 추가를 멈췄어요.',
       };
       if (messages[event.operation]) setToast({ message: messages[event.operation] });
     } };

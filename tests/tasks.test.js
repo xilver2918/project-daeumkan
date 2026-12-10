@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkRecord, flattenRecords, newRecord, reviseRecord } from '../src/domain/records.js';
 import { mergeGeneratedTasks, TASK_TEMPLATES, validateTask } from '../src/domain/tasks.js';
+import { ApplicationProgress } from '../src/domain/applicationState.js';
 import { JobFacade } from '../src/application/JobFacade.js';
 import { MemoryJobRepository } from '../src/services/MemoryJobRepository.js';
 
@@ -98,4 +99,60 @@ test('할 일 저장 실패는 기존 기록과 성공 안내를 보존하며 �
   assert.equal(facade.record('job-1'), before); assert.equal(successes.length, 0);
   facade.repository.update = update; await facade.update('job-1', action, 0);
   assert.equal(facade.record('job-1').tasks[0].title, '재시도할 입력'); assert.equal(successes.length, 1);
+});
+
+
+test('단계를 오가도 사용자 수정·삭제·직접 추가를 보존하며 새 단계의 항목만 한 번 생성한다', () => {
+  let record = { ...newRecord({ ...draft, taskAutomation: true }, 'a', now, 'job-1'), id: 'job-1' };
+  const editedId=record.tasks[0].id, removedId=record.tasks[1].id;
+  const apply=(action)=>{ record=reviseRecord(record,record.revision,action,now); return record; };
+  apply({ type:'taskEdit', id:editedId, value:{ title:'직접 수정한 서류 점검', dueDate:'2026-12-15', dueTime:'12:00' } });
+  apply({ type:'taskRemove', id:removedId });
+  apply({ type:'taskAdd', id:'manual-1', value:{ title:'직접 추가', dueDate:'', dueTime:'' } });
+  apply({ type:'status', status:'지원 완료', id:'h1' });
+  assert.equal(record.tasks.length,5);
+  assert.equal(new ApplicationProgress(record.status).visibleTasks(record.tasks).length,4);
+  const unchanged=record; apply({ type:'status', status:'지원 완료', id:'h2' }); assert.equal(record,unchanged);
+  apply({ type:'status', status:'면접', id:'h3' });
+  assert.equal(record.tasks.length,7); assert.equal(new ApplicationProgress(record.status).visibleTasks(record.tasks).length,4);
+  apply({ type:'status', status:'불합격', id:'h4' });
+  assert.equal(new ApplicationProgress(record.status).visibleTasks(record.tasks).length,0);
+  apply({ type:'status', status:'관심', id:'h5' });
+  assert.equal(record.tasks.length,7); assert.equal(flattenRecords([record]).tasks.length,6);
+  assert.equal(record.tasks.find(task=>task.id===removedId).deleted,true);
+  assert.equal(record.tasks.find(task=>task.id===editedId).dueTime,'12:00');
+  assert.equal(new ApplicationProgress(record.status).visibleTasks(record.tasks).length,2);
+  assert.equal(record.history.length,4); assert.equal(record.tasks.some(task=>task.completed),false);
+});
+
+test('이전 단계 기본 항목은 상세에 보관하고 직접 추가·수정한 항목만 현재 단계 안내에 유지한다', () => {
+  const tasks=newRecord({ ...draft, taskAutomation:true },'a',now,'job-1').tasks;
+  const progress=new ApplicationProgress('지원 완료');
+  assert.equal(progress.visibleTasks(tasks).length,0);
+  assert.equal(progress.visibleTasks([{...tasks[0],userEdited:true}]).length,1);
+  assert.equal(progress.visibleTasks([{...tasks[0],templateKey:'',userEdited:false}]).length,1);
+  assert.equal(progress.visibleTasks([{...tasks[0],userEdited:true,deleted:true}]).length,0);
+});
+
+test('기존 공고는 자동 생성을 끈 상태로 유지하고 켜기·끄기는 기존 할 일을 삭제하지 않는다', () => {
+  let record={...newRecord(draft,'a',now,'job-1'),id:'job-1'};delete record.taskAutomation;
+  record=reviseRecord(record,0,{type:'status',status:'면접',id:'h1'},now);
+  assert.equal(record.tasks.length,0);
+  record=reviseRecord(record,1,{type:'taskAutomation',enabled:true},now);
+  assert.equal(record.tasks.length,2);assert.ok(record.tasks.every(task=>task.templateKey.startsWith('interview-')));
+  record=reviseRecord(record,2,{type:'taskAutomation',enabled:false},now);
+  record=reviseRecord(record,3,{type:'status',status:'관심',id:'h2'},now);
+  assert.equal(record.tasks.length,2);
+  record=reviseRecord(record,4,{type:'taskAutomation',enabled:true},now);
+  assert.equal(record.tasks.length,4);
+  const same=reviseRecord(record,5,{type:'taskAutomation',enabled:true},now);assert.equal(same,record);
+  assert.throws(()=>reviseRecord(record,5,{type:'taskAutomation',enabled:'yes'},now),{code:'daeumkan/invalid'});
+});
+
+test('자동 항목을 넣을 공간이 없으면 상태·이력·할 일 어느 것도 일부 반영하지 않는다', () => {
+  const initial={...newRecord(draft,'a',now,'job-1'),id:'job-1',taskAutomation:true,
+    tasks:Array.from({length:199},(_,i)=>({id:'manual-'+i,title:'직접 추가',dueDate:'',dueTime:'',completed:false}))};
+  const before=structuredClone(initial);
+  assert.throws(()=>reviseRecord(initial,0,{type:'status',status:'면접',id:'h1'},now),{code:'daeumkan/limit'});
+  assert.deepEqual(initial,before);
 });

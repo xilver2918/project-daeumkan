@@ -15,6 +15,7 @@ export function createId() {
 }
 
 export function newRecord(value, ownerId, now, id = '') {
+  if (value.taskAutomation !== undefined && typeof value.taskAutomation !== 'boolean') throw appError('daeumkan/invalid', '할 일 자동 생성 옵션을 확인해주세요.');
   const taskAutomation = value.taskAutomation === true;
   const tasks = taskAutomation ? mergeGeneratedTasks([], new ApplicationProgress('관심').taskTemplates(), id) : [];
   return { ...jobFields(value), ownerId, status: '관심', taskAutomation, history: [], tasks, events: [], revision: 0, createdAt: now, updatedAt: now };
@@ -28,7 +29,13 @@ export function reviseRecord(record, expectedRevision, action, now) {
     const progress = new ApplicationProgress(record.status);
     if (!progress.changeTo(action.status)) return record;
     if (record.history.length >= 200) throw appError('daeumkan/limit', '상태 이력을 200개까지 저장할 수 있어요.');
-    next = { ...record, status: progress.status, history: [...record.history, { id: action.id, from: record.status, to: progress.status, at: now }] };
+    const tasks = record.taskAutomation ? mergeGeneratedTasks(record.tasks, progress.taskTemplates(), record.id) : record.tasks;
+    next = { ...record, status: progress.status, tasks, history: [...record.history, { id: action.id, from: record.status, to: progress.status, at: now }] };
+  } else if (action.type === 'taskAutomation') {
+    if (typeof action.enabled !== 'boolean') throw appError('daeumkan/invalid', '할 일 자동 생성 옵션을 확인해주세요.');
+    if ((record.taskAutomation ?? false) === action.enabled) return record;
+    const tasks = action.enabled ? mergeGeneratedTasks(record.tasks, new ApplicationProgress(record.status).taskTemplates(), record.id) : record.tasks;
+    next = { ...record, taskAutomation: action.enabled, tasks };
   } else if (action.type === 'task') {
     const task = record.tasks.find((item) => item.id === action.id && !item.deleted);
     if (!task || task.completed !== action.expected) throw appError('daeumkan/conflict', '할 일의 상태가 바뀌었어요. 새로 불러온 뒤 다시 시도해주세요.');
