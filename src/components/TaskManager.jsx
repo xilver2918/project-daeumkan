@@ -1,0 +1,58 @@
+import React, { useRef, useState } from 'react';
+import { createId } from '../domain/records.js';
+import { shortDate } from '../domain/dates.js';
+import { errorMessage } from '../domain/errors.js';
+import { validateTask } from '../domain/tasks.js';
+import { Button } from './ui.jsx';
+
+export default function TaskManager({ job, tasks, busy, onSave, onToggleTask }) {
+  const [editor, setEditor] = useState(null);
+  const [removal, setRemoval] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [failure, setFailure] = useState('');
+  const [saving, setSaving] = useState(false);
+  const locked = useRef(false);
+  const begin = (task = null) => {
+    setEditor({ id: task?.id ?? createId(), editing: !!task, revision: job.revision,
+      value: { title: task?.title ?? '', dueDate: task?.dueDate ?? '', dueTime: task?.dueTime ?? '' } });
+    setRemoval(null); setErrors({}); setFailure('');
+  };
+  const change = (event) => {
+    const { name, value } = event.target;
+    setEditor((current) => ({ ...current, value: { ...current.value, [name]: value } }));
+    setErrors((current) => ({ ...current, [name]: '', ...(name === 'dueDate' ? { dueTime: '' } : {}) }));
+  };
+  const run = async (action, revision) => {
+    if (locked.current || busy) return;
+    locked.current = true; setSaving(true); setFailure('');
+    try { await onSave(action, revision); setEditor(null); setRemoval(null); }
+    catch (error) { setFailure(errorMessage(error)); }
+    finally { locked.current = false; setSaving(false); }
+  };
+  const submit = (event) => {
+    event.preventDefault();
+    const result = validateTask(editor.value); setErrors(result.errors);
+    if (Object.keys(result.errors).length) { document.getElementById(`task-${Object.keys(result.errors)[0]}`)?.focus(); return; }
+    return run({ type: editor.editing ? 'taskEdit' : 'taskAdd', id: editor.id, value: result.value }, editor.revision);
+  };
+  const input = (name) => ({ id: `task-${name}`, name, value: editor.value[name], onChange: change,
+    'aria-invalid': !!errors[name], 'aria-describedby': errors[name] ? `task-${name}-error` : undefined });
+  const fieldError = (name) => errors[name] && <p id={`task-${name}-error`} className="field-error" role="alert">{errors[name]}</p>;
+  return <section className="detail-section task-manager" aria-label="준비할 일 관리">
+    <div className="task-heading"><h3>준비할 일 <span>{tasks.length}</span></h3><Button variant="text" type="button" onClick={() => begin()} disabled={busy || saving || !!editor}>+ 할 일 추가</Button></div>
+    {tasks.length ? <ul className="detail-list task-items">{tasks.map((task) => <li key={task.id}>
+      <label className={`detail-task ${task.completed ? 'is-done' : ''}`}><input type="checkbox" checked={task.completed} onChange={() => onToggleTask(task.id)} disabled={busy || saving} aria-label={`${task.title} 완료`} /><span>{task.title}<small>{task.dueDate ? `${shortDate(task.dueDate)} ${task.dueTime}`.trim() : '기한 미정'} · {task.templateKey ? task.userEdited ? '자동 항목 · 직접 수정' : '자동 생성' : '직접 추가'}</small></span></label>
+      <div className="task-actions"><button type="button" onClick={() => begin(task)} disabled={busy || saving || !!editor} aria-label={`${task.title} 수정`}>수정</button><button type="button" onClick={() => { setRemoval({ id: task.id, title: task.title, revision: job.revision }); setFailure(''); }} disabled={busy || saving || !!editor} aria-label={`${task.title} 삭제`}>삭제</button></div>
+    </li>)}</ul> : <p className="muted">등록된 할 일이 없어요. 필요한 일을 직접 추가해보세요.</p>}
+    {removal && <div className="task-removal" role="alert"><p>‘{removal.title}’ 항목을 삭제할까요?</p><div><Button variant="secondary" type="button" onClick={() => { setRemoval(null); setFailure(''); }} disabled={saving}>취소</Button><Button variant="danger" type="button" onClick={() => run({ type: 'taskRemove', id: removal.id }, removal.revision)} disabled={busy || saving}>{saving ? '반영 중…' : '할 일 삭제'}</Button></div></div>}
+    {editor && <form className="task-editor" onSubmit={submit} noValidate>
+      <fieldset disabled={busy || saving}><legend>{editor.editing ? '할 일 수정' : '새 할 일'}</legend>
+        <div className="field"><label htmlFor="task-title">할 일 *</label><input {...input('title')} maxLength={120} autoFocus placeholder="예: 자기소개서 마지막 문항 작성" required />{fieldError('title')}</div>
+        <div className="form-grid"><div className="field"><label htmlFor="task-dueDate">기한 날짜</label><input {...input('dueDate')} type="date" />{fieldError('dueDate')}</div><div className="field"><label htmlFor="task-dueTime">기한 시각</label><input {...input('dueTime')} type="time" />{fieldError('dueTime')}</div></div>
+        <p className="task-hint">기한을 비워 두면 ‘기한 미정’으로 보관해요. 직접 수정한 자동 항목은 상태가 바뀌어도 덮어쓰지 않아요.</p>
+        <div className="task-editor__actions"><Button variant="secondary" type="button" onClick={() => { setEditor(null); setFailure(''); }}>취소</Button><Button type="submit">{saving ? '반영 중…' : editor.editing ? '수정 저장' : '할 일 추가'}</Button></div>
+      </fieldset>
+    </form>}
+    {failure && <p className="field-error" role="alert">{failure}</p>}
+  </section>;
+}

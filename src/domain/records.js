@@ -1,7 +1,7 @@
 import { STATUSES, validateJob } from './jobs.js';
 import { appError } from './errors.js';
 import { ApplicationProgress } from './applicationState.js';
-import { mergeGeneratedTasks, TASK_LIMIT, validStoredTask } from './tasks.js';
+import { mergeGeneratedTasks, taskFields, TASK_LIMIT, validStoredTask, validTaskId } from './tasks.js';
 
 export const emptyData = () => ({ jobs: [], tasks: [], events: [] });
 const FIELDS = ['company', 'title', 'sourceUrl', 'region', 'employmentType', 'deadlineKind', 'deadline', 'notes'];
@@ -30,9 +30,29 @@ export function reviseRecord(record, expectedRevision, action, now) {
     if (record.history.length >= 200) throw appError('daeumkan/limit', '상태 이력을 200개까지 저장할 수 있어요.');
     next = { ...record, status: progress.status, history: [...record.history, { id: action.id, from: record.status, to: progress.status, at: now }] };
   } else if (action.type === 'task') {
-    const task = record.tasks.find((item) => item.id === action.id);
+    const task = record.tasks.find((item) => item.id === action.id && !item.deleted);
     if (!task || task.completed !== action.expected) throw appError('daeumkan/conflict', '할 일의 상태가 바뀌었어요. 새로 불러온 뒤 다시 시도해주세요.');
     next = { ...record, tasks: record.tasks.map((item) => item.id === action.id ? { ...item, completed: !action.expected } : item) };
+  } else if (action.type === 'taskAdd') {
+    if (!validTaskId(action.id)) throw appError('daeumkan/id', '올바르지 않은 할 일 번호입니다.');
+    const value = taskFields(action.value);
+    const existing = record.tasks.find((task) => task.id === action.id);
+    if (existing) {
+      if (!existing.deleted && !existing.templateKey && Object.entries(value).every(([key, field]) => existing[key] === field)) return record;
+      throw appError('daeumkan/conflict', '이미 사용한 할 일 번호입니다. 새로 불러와주세요.');
+    }
+    if (record.tasks.length >= TASK_LIMIT) throw appError('daeumkan/limit', '공고별 할 일은 삭제한 자동 항목의 기록을 포함해 200개까지 저장할 수 있어요.');
+    next = { ...record, tasks: [...record.tasks, { id: action.id, ...value, completed: false, templateKey: '', userEdited: false, deleted: false }] };
+  } else if (action.type === 'taskEdit' || action.type === 'taskRemove') {
+    const task = record.tasks.find((item) => item.id === action.id && !item.deleted);
+    if (!task) throw appError('daeumkan/missing', '할 일을 찾지 못했어요. 새로 불러와주세요.');
+    if (action.type === 'taskEdit') {
+      const value = taskFields(action.value);
+      if (Object.entries(value).every(([key, field]) => task[key] === field)) return record;
+      next = { ...record, tasks: record.tasks.map((item) => item.id === action.id ? { ...item, ...value, userEdited: true } : item) };
+    } else next = { ...record, tasks: task.templateKey
+      ? record.tasks.map((item) => item.id === action.id ? { ...item, deleted: true, userEdited: true } : item)
+      : record.tasks.filter((item) => item.id !== action.id) };
   } else throw appError('daeumkan/invalid', '지원하지 않는 변경입니다.');
   return { ...next, revision: record.revision + 1, updatedAt: now };
 }
@@ -53,7 +73,7 @@ export function checkRecord(record, ownerId) {
 export function flattenRecords(records) {
   return {
     jobs: records.map(({ tasks, events, ...job }) => job),
-    tasks: records.flatMap((job) => job.tasks.map((task) => ({ ...task, jobId: job.id }))),
+    tasks: records.flatMap((job) => job.tasks.filter((task) => !task.deleted).map((task) => ({ ...task, jobId: job.id }))),
     events: records.flatMap((job) => job.events.map((event) => ({ ...event, jobId: job.id }))),
   };
 }

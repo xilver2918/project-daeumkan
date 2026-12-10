@@ -97,8 +97,8 @@ export class JobFacade {
   }
 
   taskCommand(id, expected) {
-    const record = this.#snapshot.records.find((item) => item.tasks.some((task) => task.id === id));
-    const task = record?.tasks.find((item) => item.id === id);
+    const record = this.#snapshot.records.find((item) => item.tasks.some((task) => task.id === id && !task.deleted));
+    const task = record?.tasks.find((item) => item.id === id && !item.deleted);
     if (!task) throw appError('daeumkan/missing', '할 일을 찾지 못했어요. 새로 불러와주세요.');
     return new ToggleTaskCommand(this, { jobId: record.id, taskId: id, revision: record.revision, completed: expected ?? task.completed });
   }
