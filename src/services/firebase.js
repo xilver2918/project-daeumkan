@@ -12,20 +12,18 @@ export function readFirebaseConfig(env = {}) {
 }
 
 export const firebaseSettings = readFirebaseConfig(import.meta.env);
-let servicesPromise;
 
 export function getFirebaseServices() {
   if (!firebaseSettings.configured) return Promise.reject(new Error('Firebase 설정이 아직 없어요.'));
-  if (!servicesPromise) {
+  return FirebaseRuntime.getInstance().connect(async () => {
     const base = `https://www.gstatic.com/firebasejs/${SDK_VERSION}`;
-    servicesPromise = Promise.all([
+    const [appSDK, authSDK, storeSDK] = await Promise.all([
       import(/* @vite-ignore */ `${base}/firebase-app.js`),
       import(/* @vite-ignore */ `${base}/firebase-auth.js`),
       import(/* @vite-ignore */ `${base}/firebase-firestore.js`),
-    ]).then(([appSDK, authSDK, storeSDK]) => {
-      const app = appSDK.initializeApp(firebaseSettings.config);
-      return { auth: authSDK.getAuth(app), db: storeSDK.getFirestore(app), authSDK, storeSDK };
-    }).catch((error) => { servicesPromise = undefined; throw error; });
-  }
-  return servicesPromise;
+    ]);
+    const app = appSDK.initializeApp(firebaseSettings.config);
+    return { auth: authSDK.getAuth(app), db: storeSDK.getFirestore(app), authSDK, storeSDK };
+  });
 }
+import { FirebaseRuntime } from './FirebaseRuntime.js';
