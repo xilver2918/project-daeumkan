@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>다음칸 Firebase 접근 검증</title>
+  <style>
+    body { max-width: 850px; margin: 40px auto; padding: 20px; font: 16px/1.7 system-ui; }
+    label { display: block; } input { width: 100%; padding: 8px; box-sizing: border-box; }
+    button { margin: 8px 8px 8px 0; padding: 8px 12px; } pre { white-space: pre-wrap; background: #f0f4f2; padding: 16px; }
+  </style>
+</head>
+<body>
+  <h1>Firebase 접근 검증</h1>
+  <p>개발 서버 전용 검증 화면입니다. 같은 주소의 다음칸 앱에서 계정을 전환하며 검사합니다. 기본 빌드의 진입점에는 포함하지 않습니다.</p>
+  <p id="session" role="status">로그인 상태 확인 중</p>
+  <label for="job-id">본인 검증용 공고 ID</label><input id="job-id" autocomplete="off" />
+  <p>먼저 본인 계정으로 기준 기록을 읽은 뒤, 다른 계정·비로그인 상태에서 접근 거절을 검사합니다. 삭제 요청은 보내지 않습니다.</p>
+  <button id="capture" disabled>본인 접근과 기준 기록 확인</button>
+  <button id="other" disabled>다른 계정 접근 거절 검사</button>
+  <button id="anonymous" disabled>비로그인 접근 거절 검사</button>
+  <button id="preserved" disabled>본인 원본 보존 재확인</button>
+  <pre id="result" role="log" aria-live="polite"></pre>
+  <script type="module" src="./firebase-check.js"></script>
+</body>
+</html>
