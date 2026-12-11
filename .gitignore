@@ -6,4 +6,6 @@ dist/
 *.local
 coverage/
 test-results/
+firebase-debug.log
+firestore-debug.log
 .DS_Store

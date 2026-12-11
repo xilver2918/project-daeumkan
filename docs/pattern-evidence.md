@@ -2,6 +2,8 @@
 
 구현 기준: `79c2661` · 변경 전 기준: `dcd5524` · 자동화 재검증: 2026-12-11
 
+이 문서는 패턴 구조를 도입한 시점의 기록이다. 이후 State의 단계별 할 일 생성·보존 정책과 실제 CRUD를 추가했고 단위 테스트는 58개로 늘었다. 새 데이터·규칙 변경과 검증 상태는 [5차 구현 기록](implementation-05.md)에 있다. 아래의 44개 결과와 한계는 당시 범위를 나타낸다.
+
 수업자료 검토 후 현재 기능에서 확인할 수 있는 8종을 선택했다. 기존 후보의 Builder·Chain of Responsibility는 충분한 역할이 없어 제외하고, 실제 두 저장 모드의 생성과 Firebase 공통 자원 관리에 Factory Method·Singleton을 적용했다. 자세한 책임·수명·저장 계약은 [구조 설계](pattern-architecture.md)에 있다. Firestore 문서 형식·저장 경로·Security Rules는 이번 리팩터링에서 바꾸지 않았다.
 
 ## 1. Singleton: Firebase 연결 관리

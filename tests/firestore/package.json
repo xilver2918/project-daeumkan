@@ -1,0 +1,11 @@
+{
+  "name": "daeumkan-firestore-checks",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node ../../scripts/test-firestore-rules.js" },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.4.0",
+    "firebase-tools": "15.39.0"
+  }
+}

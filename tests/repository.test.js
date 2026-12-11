@@ -121,3 +121,22 @@ for (const operation of ['create', 'update', 'remove']) {
     assert.deepEqual([...documents.entries()], before);
   });
 }
+
+
+test('Adapter는 자동 할 일과 공고를 한 번에 저장하고 상태 변경·수정·삭제 기록을 재조회한다', async () => {
+  const { repository, documents, state }=fixture();
+  const value={...draft,taskAutomation:true};
+  const created=await repository.create('job-1',value);
+  await repository.create('job-1',value);
+  assert.equal(documents.size,1);assert.equal(state.writes,1);assert.equal(created.tasks.length,2);
+  const id=created.tasks[0].id;
+  const edited=await repository.update('job-1',0,{type:'taskEdit',id,value:{title:'실제 사용자 수정',dueDate:'2026-12-15',dueTime:'14:00'}});
+  await repository.update('job-1',edited.revision,{type:'status',status:'면접',id:'h1'});
+  let [loaded]=await repository.load();
+  assert.equal(loaded.status,'면접');assert.equal(loaded.tasks.length,4);assert.equal(loaded.history.length,1);
+  assert.equal(loaded.tasks[0].title,'실제 사용자 수정');assert.equal(loaded.tasks[0].dueTime,'14:00');
+  await repository.update('job-1',loaded.revision,{type:'taskRemove',id});
+  [loaded]=await repository.load();assert.equal(loaded.tasks[0].deleted,true);
+  await assert.rejects(repository.update('job-1',0,{type:'taskRemove',id}),{code:'daeumkan/conflict'});
+  assert.equal(documents.get('job-1').tasks[0].deleted,true);
+});

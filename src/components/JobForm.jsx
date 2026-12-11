@@ -20,7 +20,7 @@ export default function JobForm({ job, jobs, onClose, onSave }) {
   const [saveError, setSaveError] = useState('');
   const [taskAutomation, setTaskAutomation] = useState(true);
   const change = (event) => { const { name, value } = event.target; setValues((current) => ({ ...current, [name]: value })); setErrors((current) => ({ ...current, [name]: '' })); };
-  const inputProps = (name) => ({ id: name, name, value: values[name], onChange: change, 'aria-invalid': !!errors[name], 'aria-describedby': errors[name] ? `${name}-error` : undefined });
+  const inputProps = (name) => ({ id: name, name, value: values[name], onChange: change, ...(name === 'deadline' ? { onInput: change } : {}), 'aria-invalid': !!errors[name], 'aria-describedby': errors[name] ? `${name}-error` : undefined });
   const submit = async (event) => {
     event.preventDefault();
     if (locked.current) return;

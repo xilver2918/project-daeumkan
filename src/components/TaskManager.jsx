@@ -33,11 +33,12 @@ export default function TaskManager({ job, tasks, busy, onSave, onToggleTask }) 
   };
   const submit = (event) => {
     event.preventDefault();
-    const result = validateTask(editor.value); setErrors(result.errors);
+    const result = validateTask(Object.fromEntries(new FormData(event.currentTarget))); setErrors(result.errors);
     if (Object.keys(result.errors).length) { document.getElementById(`task-${Object.keys(result.errors)[0]}`)?.focus(); return; }
     return run({ type: editor.editing ? 'taskEdit' : 'taskAdd', id: editor.id, value: result.value }, editor.revision);
   };
   const input = (name) => ({ id: `task-${name}`, name, value: editor.value[name], onChange: change,
+    ...(name === 'dueDate' || name === 'dueTime' ? { onInput: change } : {}),
     'aria-invalid': !!errors[name], 'aria-describedby': errors[name] ? `task-${name}-error` : undefined });
   const fieldError = (name) => errors[name] && <p id={`task-${name}-error`} className="field-error" role="alert">{errors[name]}</p>;
   return <section className="detail-section task-manager" aria-label="준비할 일 관리">
