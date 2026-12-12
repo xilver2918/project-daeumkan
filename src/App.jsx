@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { todayKey } from './domain/dates.js';
 import { createId } from './domain/records.js';
 import { errorMessage } from './domain/errors.js';
@@ -37,6 +37,9 @@ function Workspace({ workspace, user = null, onExit, onRequestAuth }) {
   const [toast, setToast] = useState(null);
   const [exiting, setExiting] = useState(false);
   const [memberPrompt, setMemberPrompt] = useState(false);
+  const [detailEditing, setDetailEditing] = useState(false);
+  const editorLock = useRef(false);
+  editorLock.current = detailEditing || !!form;
   const route = useRoute();
   useEffect(() => { setForm(null); }, [route]);
   const page = route.startsWith('/jobs') ? 'jobs' : route === '/schedule' ? 'schedule' : 'dashboard';
@@ -86,6 +89,7 @@ function Workspace({ workspace, user = null, onExit, onRequestAuth }) {
   };
   const report = (failure) => failure?.code === 'daeumkan/auth-required' ? requireAuth() : setToast({ message: errorMessage(failure) });
   const runTaskCommand = async (command, undo = false) => {
+    if (editorLock.current) return;
     if (!allowChange()) return;
     try {
       const record = undo ? await data.undoCommand(command) : await data.executeCommand(command);
@@ -126,9 +130,9 @@ function Workspace({ workspace, user = null, onExit, onRequestAuth }) {
       {page === 'schedule' && <SchedulePage jobs={data.jobs} events={data.events} today={today} preview={preview} />}
     </fieldset>}
   </Layout>
-    {selectedJob && !form && !data.loading && !memberPrompt && <JobDetail key={selectedJob.id} job={selectedJob} today={today} tasks={data.tasks.filter((task) => task.jobId === selectedJob.id)} events={data.events.filter((event) => event.jobId === selectedJob.id)} allEvents={data.events} jobs={data.jobs} onClose={() => navigate('/jobs')} onEdit={openForm} onDelete={deleteJob} onStatus={changeStatus} onToggleTask={toggleTask} onTaskSave={(action, revision) => data.update(selectedJob.id, action, revision)} onEventSave={(action, revision) => data.update(selectedJob.id, action, revision)} busy={blocked} preview={preview} onRequireAuth={requireAuth} />}
+    {selectedJob && !form && !data.loading && !memberPrompt && <JobDetail key={selectedJob.id} job={selectedJob} today={today} tasks={data.tasks.filter((task) => task.jobId === selectedJob.id)} events={data.events.filter((event) => event.jobId === selectedJob.id)} allEvents={data.events} jobs={data.jobs} onClose={() => navigate('/jobs')} onEdit={openForm} onDelete={deleteJob} onStatus={changeStatus} onToggleTask={toggleTask} onTaskSave={(action, revision) => data.update(selectedJob.id, action, revision)} onEventSave={(action, revision) => data.update(selectedJob.id, action, revision)} busy={blocked} preview={preview} onRequireAuth={requireAuth} onEditingChange={setDetailEditing} />}
     {form && <JobForm job={form.job} jobs={data.jobs} onSave={saveJob} onClose={() => { if (requestDiscard()) setForm(null); }} />}
     {memberPrompt && <MemberPrompt onClose={() => setMemberPrompt(false)} onAuth={onRequestAuth} />}
-    <Toast message={toast?.message} action={toast?.action} onClose={clearToast} />
+    <Toast message={toast?.message} action={toast?.action} actionDisabled={blocked || detailEditing || !!form} onClose={clearToast} />
   </>;
 }

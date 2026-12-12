@@ -1,14 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { deadlineLabel, STATUSES } from '../domain/jobs.js';
 import { Button, Dialog, MemberLock, StatusBadge } from './ui.jsx';
 import TaskManager from './TaskManager.jsx';
 import EventManager from './EventManager.jsx';
 
-export default function JobDetail({ job, today, tasks, events, allEvents, jobs, onClose, onEdit, onDelete, onStatus, onToggleTask, onTaskSave, onEventSave, busy = false, preview = false, onRequireAuth }) {
+export default function JobDetail({ job, today, tasks, events, allEvents, jobs, onClose, onEdit, onDelete, onStatus, onToggleTask, onTaskSave, onEventSave, busy = false, preview = false, onRequireAuth, onEditingChange }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [taskEditing, setTaskEditing] = useState(false);
   const [eventEditing, setEventEditing] = useState(false);
   const editing = taskEditing || eventEditing;
+  useEffect(() => {
+    onEditingChange?.(editing || confirmDelete);
+    return () => onEditingChange?.(false);
+  }, [editing, confirmDelete, onEditingChange]);
   return <Dialog title={job.company} description={job.title} onClose={onClose} wide>
     <fieldset className="job-detail detail-controls" disabled={busy} aria-busy={busy}>
       <div className="detail-meta"><StatusBadge status={job.status} /><span>{job.region || '지역 미입력'} · {job.employmentType}</span></div>

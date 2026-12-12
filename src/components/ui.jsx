@@ -54,11 +54,11 @@ export function Dialog({ title, description, onClose, children, wide = false }) 
   </div>;
 }
 
-export function Toast({ message, onClose, action }) {
+export function Toast({ message, onClose, action, actionDisabled = false }) {
   useEffect(() => {
     if (!message) return;
     const timeout = setTimeout(onClose, 7000);
     return () => clearTimeout(timeout);
   }, [message, onClose]);
-  return <div className="toast-region" aria-live="polite" aria-atomic="true">{message && <div className="toast"><span>{message}</span>{action && <button onClick={action.onClick}>{action.label}</button>}<button className="toast__close" onClick={onClose} aria-label="알림 닫기">×</button></div>}</div>;
+  return <div className="toast-region" aria-live="polite" aria-atomic="true">{message && <div className="toast"><span>{message}</span>{action && <button onClick={action.onClick} disabled={actionDisabled}>{action.label}</button>}<button className="toast__close" onClick={onClose} aria-label="알림 닫기">×</button></div>}</div>;
 }
