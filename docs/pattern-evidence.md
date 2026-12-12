@@ -1,4 +1,4 @@
-# 패턴 8종의 실제 연결과 검증
+# 패턴 9종의 실제 연결과 검증
 
 구현 기준: `79c2661` · 변경 전 기준: `dcd5524` · 자동화 재검증: 2026-12-11
 
@@ -6,7 +6,7 @@
 
 수업자료 검토 후 현재 기능에서 확인할 수 있는 8종을 선택했다. 기존 후보의 Builder·Chain of Responsibility는 충분한 역할이 없어 제외하고, 실제 두 저장 모드의 생성과 Firebase 공통 자원 관리에 Factory Method·Singleton을 적용했다. 자세한 책임·수명·저장 계약은 [구조 설계](pattern-architecture.md)에 있다. Firestore 문서 형식·저장 경로·Security Rules는 이번 리팩터링에서 바꾸지 않았다.
 
-미리보기의 현재 정책은 조회 전용이며 변경 요청은 공통 Facade에서 거절한다. 아래 미리보기 등록·완료·되돌리기는 구조 도입 당시의 검증이다. 회원 경로의 패턴은 유지하며 변경 차단과 회원 모드 회귀 근거는 [10차 기록](implementation-10.md)을 따른다. 최신 단위/저장 대역 테스트는 107개이며 Rules 검사는 20개다. 달력 이름·날짜 범위·계정 한도는 기존 Adapter·Facade·Observer 경로로 적용했고 새 패턴으로 세지 않는다. 검증은 [13차 기록](implementation-13.md)을 따른다. 일정 화면 재구성은 [12차 기록](implementation-12.md)을 따른다. 편집 충돌과 저장·조회 복구의 후속 검증은 [11차 기록](implementation-11.md)에 있다.
+미리보기의 현재 정책은 조회 전용이며 변경 요청은 공통 Facade에서 거절한다. 아래 미리보기 등록·완료·되돌리기는 구조 도입 당시의 검증이다. 회원 경로의 패턴은 유지하며 변경 차단과 회원 모드 회귀 근거는 [10차 기록](implementation-10.md)을 따른다. 현재는 변경 책임 연쇄를 추가해 총 9종이다. 최신 단위/저장 대역 테스트는 111개이며 Rules 검사는 20개다. 달력 이름·날짜 범위·계정 한도는 기존 Adapter·Facade·Observer 경로로 적용했고 새 패턴으로 세지 않는다. 검증은 [13차 기록](implementation-13.md)을 따른다. 일정 화면 재구성은 [12차 기록](implementation-12.md)을 따른다. 편집 충돌과 저장·조회 복구의 후속 검증은 [11차 기록](implementation-11.md)에 있다.
 
 ## 1. Singleton: Firebase 연결 관리
 
@@ -241,6 +241,14 @@ classDiagram
     ApplicationState <|-- InProgressState
     ApplicationState <|-- ClosedState
 ```
+
+## 9. Chain of Responsibility: 공고 변경 요청 분담
+
+정보·상태·할 일·일정 변경이 추가되면서 reviseRecord의 조건 분기가 커져 책임 연쇄를 추가했다. RecordChangeHandler가 요청 유형을 보고 담당하면 처리하고 아니면 다음 처리자로 넘긴다. InfoChangeHandler → StatusChangeHandler → TaskChangeHandler → EventChangeHandler로 연결한다. 변경 요청은 기존 두 Repository에서 실제로 이 연쇄를 거친다.
+
+revision 검사는 연쇄 앞에, 무변경 판단·순번 갱신은 결과 뒤에 남겼다. State의 단계 정책, Command의 실행 취소, Repository의 원자 저장·개수 제한과 역할을 구분한다. 초기의 단순 입력 검사 체인 후보를 그대로 되살린 것이 아니라 실제 변경 처리의 책임을 나눈 것이다.
+
+적용 전 cb14f84 → 적용 후 d3332e4. 기존 107개와 연쇄 검사 4개를 포함한 111개·빌드가 통과했다. 장점은 담당 기능의 규칙을 독립적으로 수정할 수 있다는 점이며, 비용은 파일·호출 단계가 늘고 새 작업군을 연결해야 한다는 점이다. 구조도·핵심 코드·한계는 [14차 기록](implementation-14.md)에 정리했다.
 
 ## 검증 결과와 범위
 
