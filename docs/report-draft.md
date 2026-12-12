@@ -19,9 +19,11 @@
 - 큰 달력·날짜 상세·오늘 기준 10일 일정: c0ac493 · 95367cb
 - 달력 이름·날짜 범위·300개 제한: d3b6d5f · 573c8be · 0c7ae44
 - 변경 책임 연쇄 적용: d3332e4 (기존 8종에 추가하여 총 9종)
+- 책임 연쇄를 단계별 검사 구조로 개선·종료 공고 규칙: PR #19 (`e0a3cc2`), Rules 테스트 수정: PR #21 (#20)
+- 권한 표·알려진 한계: PR #22 · README 채점 안내: PR #23 · AI 활용 기록·main 보호 규칙: PR #28 · 커버리지 측정: PR #30
 - 최종 제출 기준 SHA: 개발과 배포 검증을 마친 뒤 확정
 
-> 실제 Firebase 인증·CRUD·접근 권한·동시 수정 검증과 패턴 9종 적용, 자동화 테스트 111개·12.12 규칙 실행 20개·빌드 결과와 실제 할 일 저장을 반영한 중간 초안이다. 리팩터링 직후에는 로그인·목록 조회·로그아웃·미리보기 데이터 분리를 확인했고, 이후 새 규칙 게시와 실제 할 일 저장·재로그인 유지를 확인했다. 추가 기능, JCloud 배포, 실행 캡처와 영상은 이후 보완한다. 보고서는 Git 커밋에서 제외하고 별도로 작성한다.
+> 실제 Firebase 인증·CRUD·접근 권한·동시 수정 검증과 패턴 9종 적용, 자동화 테스트 116개(커버리지 줄 98.2%)·Rules 에뮬레이터 20개·빌드, JCloud 배포 회원 기능 확인을 반영한 초안이다. 2026-12-13 오후부터는 Issue → 브랜치 → PR로 작업했고(7.19절, 8절), 이 초안도 저장소에 포함해 관리한다. 실행 캡처와 시연 영상은 최종 PDF에서 보완한다.
 
 ## 1. 주제 선정과 개발 목적
 
@@ -369,7 +371,8 @@ sequenceDiagram
 - 실제 호출: 상태 변경 → `ApplicationProgress.changeTo(status)` → 현재 상태의 `transitionTo`로 다음 상태 객체 교체 → 이후 정책을 해당 객체에 위임. 같은 상태는 이력·revision을 추가하지 않는다. 저장 형식은 상태 문자열을 유지한다.
 - 전후: `730c209`까지 분산된 문자열 조건을 `79c2661`에서 상태 객체로 옮겼다. 7개 상태는 행동이 같은 관심/진행/종료 3종으로 묶었으며, 동일 행동 클래스를 상태 수만큼 복제하지 않았다.
 - 검증: [state-ordering.test.js](../tests/state-ordering.test.js)의 실제 Context 전환과 모든 7단계 정책, 잘못된 전환 후 보존, 같은 상태 무변경. 도메인·저장 테스트에서 이력·일정·할 일 경계도 확인했다.
-- 비용·한계: 객체 생성과 간접 호출이 늘어난다. 모든 전형 단계를 순서대로 강제하지 않는다. 저장된 할 일의 자동 생성·삭제·완료 처리는 아직 하지 않으며, 종료 상태는 활성 목록에서만 제외한다.
+- 종료 공고 규칙(PR #19): 상태 객체에 `acceptsPlanChanges()`를 추가했다. 기본 상태는 true, `ClosedState`는 false를 반환하고, 책임 연쇄의 `ClosedJobPolicyHandler`가 이 값만 물어 종료 공고의 할 일·일정 추가·수정을 거절한다. 종료 상태의 이름 목록을 연쇄 쪽에 중복으로 두지 않아 State와 Chain of Responsibility가 역할을 나눠 협력한다.
+- 비용·한계: 객체 생성과 간접 호출이 늘어난다. 모든 전형 단계를 순서대로 강제하지 않는다. 종료 상태는 활성 목록에서 제외되고 할 일·일정의 추가·수정이 막히지만, 상태 변경(재개)·정보 수정·삭제는 허용한다. 종료 공고 규칙은 앱 계층 규칙이며 Security Rules에는 넣지 않았다.
 
 ```mermaid
 classDiagram
@@ -383,6 +386,7 @@ classDiagram
     class ApplicationState {
         transitionTo(status)
         isActive()
+        acceptsPlanChanges()
         countsInProgress()
         deadlineSoon()
         visibleTasks(tasks)
@@ -395,6 +399,7 @@ classDiagram
     }
     class ClosedState {
         isActive()
+        acceptsPlanChanges()
         countsInProgress()
         visibleTasks()
     }
@@ -404,13 +409,52 @@ classDiagram
     ApplicationState <|-- ClosedState
 ```
 
-### 9. Chain of Responsibility: 공고 변경 요청 분담
+### 9. Chain of Responsibility: 공고 변경 요청의 단계별 검사
 
-정보·상태·할 일·일정 변경이 추가되면서 reviseRecord의 조건 분기가 커져 책임 연쇄를 추가했다. RecordChangeHandler가 요청 유형을 보고 담당하면 처리하고 아니면 다음 처리자로 넘긴다. InfoChangeHandler → StatusChangeHandler → TaskChangeHandler → EventChangeHandler로 연결한다. 변경 요청은 기존 두 Repository에서 실제로 이 연쇄를 거친다.
+- 문제: 정보·상태·할 일·일정 변경이 늘면서 `reviseRecord()`가 10종 요청을 긴 조건문으로 처리했다. 14차(d3332e4)에서 요청 종류별 처리자로 나눴지만, 요청 종류에 맞는 처리자 하나를 고르는 구조라 동작이 `switch`문과 거의 같았다. revision 충돌 검사와 버전 갱신도 연쇄 밖에 남아 있었고, 종료된 공고에 대한 서비스 규칙을 넣을 자리가 없었다.
+- 선택 이유: 변경 요청 하나가 "충돌 검사 → 서비스 규칙 → 버전 갱신 → 적용"을 차례로 통과해야 하고, 각 단계는 거절하거나 다음으로 넘긴다. 단계를 추가·제거·재배치해도 다른 단계와 호출자(`reviseRecord`)를 고치지 않도록 책임 연쇄를 택했다. 조건문 안에 검사를 더하는 방식은 새 규칙마다 같은 함수를 수정해야 한다.
+- 참여 요소: [RecordChangeHandler](../src/domain/recordChanges/RecordChangeHandler.js)(공통 Handler: `setNext`·`handle`·`passOn`), `ActionChangeHandler`(종류가 맞으면 `apply`), [RevisionCheckHandler](../src/domain/recordChanges/RevisionCheckHandler.js), [ClosedJobPolicyHandler](../src/domain/recordChanges/ClosedJobPolicyHandler.js), [RevisionStampHandler](../src/domain/recordChanges/RevisionStampHandler.js), Info·Status·Task·Event 처리자, 연결 순서를 정하는 [createRecordChangeChain](../src/domain/recordChanges/createRecordChangeChain.js), Client인 [reviseRecord](../src/domain/records.js).
+- 실제 호출: React → JobFacade → Memory/Firestore Repository → `reviseRecord(record, expectedRevision, action, now)` → ① revision이 다르면 `daeumkan/conflict` 거절 → ② 종료 공고의 계획 변경이면 `daeumkan/closed` 거절 → ③ 뒤 단계 결과가 원본과 다를 때만 revision·수정 시각 갱신 → ④ 종류별 처리자가 변경 적용.
+- 전후: 적용 전 cb14f84(조건문) → 1차 d3332e4(종류별 처리자) → 개선 `e0a3cc2`(PR #19, 단계별 검사). `reviseRecord()`는 요청을 첫 처리자에게 넘기는 한 줄만 남았다.
+- 검증: [record-change-chain.test.js](../tests/record-change-chain.test.js)에서 검사 처리자의 통과·거절 전달, revision 검사가 종료 규칙보다 먼저 실행됨, 종료 공고의 6종 계획 변경 거절과 기록 불변, 허용 동작(재개·정보 수정·삭제)과 재개 후 수정 가능, 변경 없을 때 revision 유지를 확인했다. 단위 테스트 116개와 Rules 20개 통과.
+- 비용·한계: 클래스와 호출 단계가 늘었다. ③은 다음 처리자의 결과를 받아 후처리하므로 순서를 바꾸면 결과가 달라질 수 있어, 순서는 `createRecordChangeChain()` 한곳에서만 정한다. 이 변경 직후 Rules 테스트 하나가 새 규칙과 충돌해 CI가 실패했고(#20), 테스트를 고친 뒤 main 보호 규칙을 적용했다(#25, 7.19절).
 
-revision 검사는 연쇄 앞에, 무변경 판단·순번 갱신은 결과 뒤에 남겼다. State의 단계 정책, Command의 실행 취소, Repository의 원자 저장·개수 제한과 역할을 구분한다. 초기의 단순 입력 검사 체인 후보를 그대로 되살린 것이 아니라 실제 변경 처리의 책임을 나눈 것이다.
+```mermaid
+classDiagram
+    class RecordChangeHandler {
+        next
+        setNext(handler)
+        handle(request)
+        passOn(request)
+    }
+    class ActionChangeHandler {
+        types
+        apply(request)
+    }
+    RecordChangeHandler --> RecordChangeHandler : next
+    RecordChangeHandler <|-- RevisionCheckHandler
+    RecordChangeHandler <|-- ClosedJobPolicyHandler
+    RecordChangeHandler <|-- RevisionStampHandler
+    RecordChangeHandler <|-- ActionChangeHandler
+    ActionChangeHandler <|-- InfoChangeHandler
+    ActionChangeHandler <|-- StatusChangeHandler
+    ActionChangeHandler <|-- TaskChangeHandler
+    ActionChangeHandler <|-- EventChangeHandler
+    ClosedJobPolicyHandler ..> ApplicationProgress : acceptsPlanChanges()
+```
 
-적용 전 cb14f84 → 적용 후 d3332e4. 기존 107개와 연쇄 검사 4개를 포함한 111개·빌드가 통과했다. 장점은 담당 기능의 규칙을 독립적으로 수정할 수 있다는 점이며, 비용은 파일·호출 단계가 늘고 새 작업군을 연결해야 한다는 점이다. 구조도·핵심 코드·한계는 [14차 기록](implementation-14.md)에 정리했다.
+```js
+// src/domain/recordChanges/createRecordChangeChain.js
+const first = new RevisionCheckHandler();
+first.setNext(new ClosedJobPolicyHandler())
+  .setNext(new RevisionStampHandler())
+  .setNext(new InfoChangeHandler())
+  .setNext(new StatusChangeHandler())
+  .setNext(new TaskChangeHandler())
+  .setNext(new EventChangeHandler());
+```
+
+자세한 규칙 표와 검증은 [16차 기록](implementation-16.md)에 있다.
 
 ## 7. 검증 결과
 
@@ -594,6 +638,19 @@ f5c0ff0는 토스트의 완료 되돌리기도 편집 중 잠그고, 이미 만�
 
 과거 미리보기와 실행 환경 제약은 [1차 기록](implementation-01.md), [2차 기록](implementation-02.md)에 보관했다. 저장 계층 수정은 [3차 기록](implementation-03.md), 이번 실제 서버·삭제 검증은 [4차 기록](implementation-04.md)을 기준으로 정리했다.
 
+### 7.19 최종 자동 검증, 커버리지와 CI 실패 기록 (2026-12-13)
+
+| 검사 | 결과 | 근거 |
+|---|---|---|
+| `npm test` | 116개 통과, 실패 0 | 기존 111개 + 책임 연쇄·종료 공고 규칙 5개 |
+| `npm run test:coverage` | `src` 기준 줄 98.2%, 분기 약 92%, 함수 95.5% | 줄 90%·분기 85%·함수 90% 미만이면 CI 실패. 테스트가 불러오는 모듈만 측정하며 화면 컴포넌트(`.jsx`)와 Firebase 초기화는 측정 대상이 아님 |
+| `npm run test:rules` | 20개 통과 | 로컬 Java 에뮬레이터와 GitHub Actions에서 실행 |
+| GitHub Actions | main `fc386f0`에서 두 작업 모두 성공 | 실행 요약 페이지에 커버리지 표 출력 |
+
+사용자별 접근 권한(비로그인·본인·다른 계정 × 읽기·목록·생성·수정·삭제)과 각 칸의 근거 테스트는 [권한 검증과 알려진 한계](known-issues-and-access.md)에 표로 정리했다.
+
+**CI 실패와 재발 방지.** PR #19(종료 공고 규칙)를 병합한 직후 Firestore Security Rules 작업이 실패했다. 일정 300개 한도 테스트가 불합격 공고의 일정을 수정해 "한도에서도 수정은 허용된다"를 확인하고 있었는데, 새 규칙이 이 수정을 거절했다. Java 에뮬레이터가 필요한 Rules 테스트를 PR 전에 로컬에서 실행하지 않았고, CI 결과를 확인하기 전에 병합한 것이 원인이다. Issue #20으로 기록하고, 종료 공고의 수정 거절과 진행 공고의 수정 허용을 나눠 검사하도록 테스트를 고쳤다(PR #21, 로컬 에뮬레이터 20개 통과 후 병합). 이어서 main에 브랜치 보호 규칙을 적용해 두 검사가 통과해야만 병합할 수 있게 했다(#25, 관리자에게도 적용).
+
 ## 8. 개발 이력과 개선
 
 | 커밋 | 변경 내용 | 보고서에서 활용할 근거 |
@@ -626,12 +683,19 @@ f5c0ff0는 토스트의 완료 되돌리기도 편집 중 잠그고, 이미 만�
 | 573c8be | 앞뒤 1년 날짜 정책 | 경계·윤년·기존 기록 보존·서버 날짜 검사 |
 | 0c7ae44 | 계정 전체 300개 제한 | 107개 단위/대역·20개 Rules·실제 계정 개수 전환 |
 | d3332e4 | 변경 요청의 책임 연쇄 | 기존 107개·연쇄 4개, 총 111개·빌드 |
+| PR #18 | 보고서 초안·검증 요약 문서 반영 (#14) | 첫 Issue → 브랜치 → PR 흐름 |
+| PR #19 | 책임 연쇄를 단계별 검사로 개선, 종료 공고 규칙 (#15) | 116개 통과, 병합 후 Rules CI 실패 발견 |
+| PR #21 | 일정 한도 Rules 테스트 수정 (#20) | 실패 원인 기록, 로컬 에뮬레이터 20개·CI 통과 후 병합 |
+| PR #22, #23 | 권한 표·알려진 한계 문서, README 채점자 안내 (#16, #17) | 권한 검증 근거 정리 |
+| PR #28 | AI 활용 기록, main 보호 규칙 (#24, #25) | 실패 재발 방지 |
+| PR #29 (미병합) | 비밀번호 재설정 (#26) | 필수 요건이 아니고 마감 전 검증 부담이 커 보류. 범위 판단 기록 |
+| PR #30 | 테스트 커버리지 측정 (#27) | 커버리지 기준을 CI에 적용 |
 
 본문 입력 보조는 93082fc, 일정 규칙은 89682aa, 일정 UI·Adapter 검증은 e9a9f64로 나눠 커밋했다. 최신 검증·요구사항 점검은 [6차 기록](implementation-06.md), 제출 전 점검은 [과제 기준 점검](assessment.md)에 정리했다.
 
 처음에는 메인 화면과 기본 흐름부터 만든 뒤 실제 저장을 연결하는 순서로 진행했다. 도메인 규칙을 화면에서 분리해 테스트할 수 있게 했고, 이후 Firebase 통신을 담당하는 코드를 추가했다. 이후 수업자료에 맞춰 패턴 구조를 먼저 적용했다. 기본 할 일과 본문 입력 보조·일정 관리까지 구현했으며 이제 CI·JCloud·제출 자료로 마무리한다.
 
-패턴 구현 후 로컬 `main`은 `79c2661a182de4f7225339d1ec146b370c6431ae`였고, 추가 테스트 2개와 적용 근거·현재 문서는 `a9bf0ae62b24dc62bf6580d8c08db919f5e28455`에 정리했다. 원격 추적 참조 `origin/main`은 `a9bf0ae62b24dc62bf6580d8c08db919f5e28455`이며 이번 작업에서 원격 푸시는 수행하지 않았다. 로컬 커밋과 원격 반영을 구분한다. 존재하지 않는 Issue·PR·테스트 결과는 개발 과정으로 작성하지 않는다. 최종 제출 SHA는 개발·배포가 끝난 뒤 확정한다.
+2026-12-13 오전까지는 main 브랜치에 작업 단위 커밋으로 진행했다. 오후부터는 작업마다 Issue를 열고 브랜치에서 변경한 뒤 PR 본문에 변경 이유·확인 결과·관련 Issue를 적어 병합했다(#14~#30). 그 전의 주요 기능과 오류 수정은 Issue #1~#13으로 사후 정리하고 `소급 기록` 라벨과 "사후 정리" 문구를 붙였다. 생성 날짜는 정리한 날이며, 실제 작업 시점은 연결한 커밋 날짜로 확인할 수 있다. 오류 수정 과정은 `bug` 라벨 Issue(#2, #9, #10, #20)에 있다. 최종 제출 SHA는 배포가 끝난 뒤 확정한다.
 
 ## 9. AI와 외부 자료 활용
 
@@ -660,13 +724,12 @@ ChatGPT의 세부 모델명은 사용 기록을 확인해 최종 보고서에 �
 
 ## 10. 최종 제출 전에 추가할 결과
 
-- 이미 확인한 Firebase 인증·사용자별 CRUD·재로그인 유지 결과의 화면 캡처.
-- 이미 확인한 접근 거절·동시 수정의 화면 캡처와 비소유자 삭제·네트워크 실패 추가 검증.
-- 확인한 실제 할 일·일정 저장 결과의 최종 캡처, 본문 입력 보조의 지원 범위와 한계.
-- 기록한 패턴 9종의 구조도·코드 위치·전후 비교·테스트를 최종 기능에 맞춰 재확인하고 PDF에 반영.
-- 확인한 GitHub Actions 성공 실행·SHA와 JCloud 외부 접속 주소를 최종 PDF에 반영.
-- 제출 기준 전체 커밋 SHA, 최종 보고서 PDF와 1~3분 시연 영상.
-- 최종 구현을 바탕으로 한 결과·한계·개선 방향.
+- 최신 main(종료 공고 규칙 포함)의 JCloud 재배포와 배포 사이트에서 종료 공고 잠금 확인.
+- 실제 화면 캡처: 로그인·로그인 실패, 공고 CRUD·상태 이력, 할 일·일정, 새로고침·재로그인 유지, 다른 계정 접근 결과, 종료 공고 잠금.
+- 배포 사이트에서 네트워크 차단 상태의 저장 실패 안내 확인(아직 미확인).
+- GitHub Actions 성공 화면·커버리지 요약 캡처, Issue·PR 목록 캡처.
+- 제출 기준 전체 커밋 SHA(태그 `v1.0.0`), 최종 보고서 PDF와 1~3분 시연 영상.
+- ChatGPT 세부 모델명(9절 표).
 
 ## 11. 이후 작업과 JCloud 배포 순서
 
@@ -693,3 +756,5 @@ README 확인 순서 보완(2026-12-13): 미리보기 5단계와 회원 기능 1
 배포 회원 확인(2026-12-13): 사용자가 배포 탭에 로그인한 뒤 별도 확인용 공고를 만들어 실제 저장·수정·면접 상태와 이력·자동 할 일·완료·되돌리기를 확인했다. 일정 등록·수정·삭제로 계정 개수 10→11→10, 오늘 달력·상세·D-DAY·10일 목록과 같은 시각 안내를 확인했다. 새로고침 후 수정 메모·상태·이력·완료 여부·일정 유지, 필수값·중복 링크 차단과 미저장 이탈 취소 시 입력 유지, 콘솔 error 0개를 확인했다. 기존 시연 공고 10개는 바꾸지 않았다. 패턴 9종의 실제 호출도 대조했다. 명시적 재로그인·확인용 공고 정리·실제 네트워크 차단·타 계정 삭제 거절은 아직 완료로 기록하지 않는다. [15차 기록](implementation-15.md)에 실제 범위와 남은 작업을 구분했으며, 자동 검사 반복이나 기능 코드 수정은 없었다.
 
 배포 재로그인·정리 후속 확인(2026-12-13): 명시적으로 로그아웃한 뒤 사용자가 같은 계정으로 재로그인했다. 확인용 공고의 수정 메모·면접 상태·이력·할 일 4개가 유지됐으며, 완료 항목 true와 되돌린 항목 false도 화면 입력 상태로 확인했다. 이후 확인용 공고만 삭제하고 목록을 새로고침해 전체 10개·데이터 행 10개·확인용 회사 버튼 0개를 확인했다. 계정 일정은 앞서 10개로 복원했다. 앞 문단에서 남겨 둔 재로그인·정리는 이 확인으로 완료됐고, 실제 네트워크 실패·추가 삭제 권한·최종 제출 CI는 구분해 남긴다. 파일럿 계정 로그인 정보는 소스·문서·Git에 적지 않는다.
+
+구조 보완·개발 과정 정리(2026-12-13 오후): 과제 기준으로 다시 점검한 뒤 남은 감점 요인을 Issue로 만들어 PR로 처리했다. 지난 작업 13건을 소급 Issue로 정리하고, 책임 연쇄를 단계별 검사 구조로 바꾸면서 종료 공고 규칙을 추가했다(#15). 병합 후 Rules CI 실패를 발견해 원인을 기록하고 고쳤으며(#20), main 보호 규칙으로 재발을 막았다(#25). 권한 표와 알려진 한계(#16), README 채점 안내(#17), AI 활용 기록(#24), 커버리지 측정(#27)을 추가했다. 비밀번호 재설정(#26)은 구현했지만 필수 요건이 아니고 검증 부담이 커서 병합하지 않았다. 이 보고서 초안도 이때부터 저장소에 포함한다. 자세한 흐름은 7.19절과 8절에 있다.
