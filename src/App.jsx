@@ -42,8 +42,8 @@ function Workspace({ workspace, user = null, onExit, onRequestAuth }) {
   editorLock.current = detailEditing || !!form;
   const route = useRoute();
   useEffect(() => { setForm(null); }, [route]);
-  const page = route.startsWith('/jobs') ? 'jobs' : route === '/schedule' ? 'schedule' : 'dashboard';
-  const selectedId = route.startsWith('/jobs/') ? route.slice(6) : null;
+  const page = route.startsWith('/jobs') ? 'jobs' : route === '/schedule' || route.startsWith('/schedule/') ? 'schedule' : 'dashboard';
+  const selectedId = route.startsWith('/jobs/') ? route.slice(6) : route.startsWith('/schedule/') ? route.slice(10) : null;
   const selectedJob = data.jobs.find((job) => job.id === selectedId);
   const clearToast = useCallback(() => setToast(null), []);
   const preview = workspace.preview;
@@ -79,13 +79,13 @@ function Workspace({ workspace, user = null, onExit, onRequestAuth }) {
   }, []);
   useEffect(() => {
     if (!data.loading && !data.error && selectedId && !selectedJob && window.location.hash.slice(1) === route) {
-      navigate('/jobs'); setToast({ message: '해당 공고를 찾지 못했어요.' });
+      navigate(page === 'schedule' ? '/schedule' : '/jobs'); setToast({ message: '해당 공고를 찾지 못했어요.' });
     }
-  }, [selectedId, selectedJob, route, data.loading, data.error]);
+  }, [selectedId, selectedJob, route, page, data.loading, data.error]);
 
   const saveJob = async (value, editingId, newId, revision) => {
     const record = editingId ? await data.update(editingId, { type: 'edit', value }, revision) : await data.create(newId, value);
-    setForm(null); navigate(`/jobs/${record.id}`, { saved: true });
+    setForm(null); navigate((page === 'schedule' ? '/schedule/' : '/jobs/') + record.id, { saved: true });
   };
   const report = (failure) => failure?.code === 'daeumkan/auth-required' ? requireAuth() : setToast({ message: errorMessage(failure) });
   const runTaskCommand = async (command, undo = false) => {
@@ -110,7 +110,7 @@ function Workspace({ workspace, user = null, onExit, onRequestAuth }) {
   };
   const deleteJob = async (id) => {
     if (!allowChange()) return;
-    try { await data.remove(id); navigate('/jobs'); }
+    try { await data.remove(id); navigate(page === 'schedule' ? '/schedule' : '/jobs'); }
     catch (failure) { report(failure); }
   };
   const exit = async () => {
@@ -130,7 +130,7 @@ function Workspace({ workspace, user = null, onExit, onRequestAuth }) {
       {page === 'schedule' && <SchedulePage jobs={data.jobs} events={data.events} today={today} preview={preview} />}
     </fieldset>}
   </Layout>
-    {selectedJob && !form && !data.loading && !memberPrompt && <JobDetail key={selectedJob.id} job={selectedJob} today={today} tasks={data.tasks.filter((task) => task.jobId === selectedJob.id)} events={data.events.filter((event) => event.jobId === selectedJob.id)} allEvents={data.events} jobs={data.jobs} onClose={() => navigate('/jobs')} onEdit={openForm} onDelete={deleteJob} onStatus={changeStatus} onToggleTask={toggleTask} onTaskSave={(action, revision) => data.update(selectedJob.id, action, revision)} onEventSave={(action, revision) => data.update(selectedJob.id, action, revision)} busy={blocked} preview={preview} onRequireAuth={requireAuth} onEditingChange={setDetailEditing} />}
+    {selectedJob && !form && !data.loading && !memberPrompt && <JobDetail key={selectedJob.id} job={selectedJob} today={today} tasks={data.tasks.filter((task) => task.jobId === selectedJob.id)} events={data.events.filter((event) => event.jobId === selectedJob.id)} allEvents={data.events} jobs={data.jobs} onClose={() => navigate(page === 'schedule' ? '/schedule' : '/jobs')} onEdit={openForm} onDelete={deleteJob} onStatus={changeStatus} onToggleTask={toggleTask} onTaskSave={(action, revision) => data.update(selectedJob.id, action, revision)} onEventSave={(action, revision) => data.update(selectedJob.id, action, revision)} busy={blocked} preview={preview} onRequireAuth={requireAuth} onEditingChange={setDetailEditing} />}
     {form && <JobForm job={form.job} jobs={data.jobs} onSave={saveJob} onClose={() => { if (requestDiscard()) setForm(null); }} />}
     {memberPrompt && <MemberPrompt onClose={() => setMemberPrompt(false)} onAuth={onRequestAuth} />}
     <Toast message={toast?.message} action={toast?.action} actionDisabled={blocked || detailEditing || !!form} onClose={clearToast} />

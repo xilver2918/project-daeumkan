@@ -1,17 +1,64 @@
-import React, { useState } from 'react';
-import { longDate, shortDate } from '../domain/dates.js';
-import { CLOSED_STATUSES } from '../domain/jobs.js';
+import React, { useId, useState } from 'react';
+import { addDays, longDate, shortDate } from '../domain/dates.js';
 import { eventConflicts } from '../domain/events.js';
+import { scheduleDateCounts, scheduleDayCountdown, selectScheduleEvents, selectUpcomingScheduleEvents, shiftCalendarMonth, UPCOMING_SCHEDULE_DAYS } from '../domain/scheduleCalendar.js';
 import { navigate } from '../hooks/useRoute.js';
+import MonthCalendar from '../components/MonthCalendar.jsx';
 import { EmptyState, Panel, StatusBadge } from '../components/ui.jsx';
 
 export default function SchedulePage({ jobs, events, today, preview = false }) {
-  const [showPast, setShowPast] = useState(false);
+  const [chosenDate, setChosenDate] = useState(null);
+  const [chosenMonth, setChosenMonth] = useState(null);
+  const selectedDate = chosenDate ?? today;
+  const first = shiftCalendarMonth(chosenMonth ?? today, 0);
+  const resultsId = useId();
   const jobsById = new Map(jobs.map((job) => [job.id, job]));
-  const filtered = events.filter((event) => jobsById.has(event.jobId) && !CLOSED_STATUSES.has(jobsById.get(event.jobId).status) && (showPast || event.date >= today)).sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
-  const groups = [...new Set(filtered.map((event) => event.date))];
-  return <Panel title="전형 일정" action={<label className="toggle-label"><input type="checkbox" checked={showPast} onChange={(event) => setShowPast(event.target.checked)} />지난 일정 포함</label>} className="calendar-panel">
-    <p className="event-help">{preview ? '예시 전형 일정을 둘러보세요. 일정 추가·변경은 로그인 후 이용할 수 있어요.' : '공고 상세에서 일정을 추가·수정·삭제할 수 있어요.'} 날짜·시각은 한국 시간 기준입니다.</p>
-    {groups.length ? groups.map((date) => <section className="schedule-group" key={date}><h3><span className="date-label">{shortDate(date)}</span>{longDate(date)}{date === today && <span className="badge badge--green">오늘</span>}</h3>{filtered.filter((event) => event.date === date).map((event) => <button className="agenda-row" key={`${event.jobId}/${event.id}`} onClick={() => navigate(`/jobs/${event.jobId}`)}><time>{event.time || '시간 미정'}</time><span className="agenda-row__body"><strong>{jobsById.get(event.jobId).company} · {event.title}</strong><small>{event.notes}</small>{!!eventConflicts(event, filtered, jobs, { id: event.id, jobId: event.jobId }).length && <small className="event-warning">같은 시작 시각의 다른 일정이 있어요.</small>}</span><StatusBadge status={jobsById.get(event.jobId).status} /><span aria-hidden="true">↗</span></button>)}</section>) : <EmptyState title="표시할 일정이 없어요" description="공고 상세에서 면접·시험·발표 일정을 등록해보세요." action={<button className="text-link" onClick={() => navigate('/jobs')}>{preview ? '예시 공고 보기' : '내 공고에서 일정 추가하기'}</button>} />}
-  </Panel>;
+  const counts = scheduleDateCounts(events, jobs);
+  const selectedEvents = selectScheduleEvents(events, jobs, today, selectedDate);
+  const upcoming = selectUpcomingScheduleEvents(events, jobs, today);
+  const countdown = scheduleDayCountdown(selectedDate, today);
+  const monthCount = [...counts].reduce((sum, [date, count]) => date.startsWith(first.slice(0, 7)) ? sum + count : sum, 0);
+  const moveMonth = (offset) => {
+    const next = shiftCalendarMonth(first, offset);
+    setChosenMonth(next); setChosenDate(next);
+  };
+  const goToday = () => { setChosenMonth(null); setChosenDate(null); };
+  const openJob = (id) => navigate('/schedule/' + id);
+  return <div className="schedule-workspace">
+    <Panel title="월별 일정" className="schedule-month-panel" action={<span className="subtle-label">이 달의 전형 일정 {monthCount}개</span>}>
+      <p className="schedule-page-help">날짜를 선택해 그날의 전형 일정을 확인하세요. 날짜·시각은 한국 시간 기준이에요.</p>
+      <MonthCalendar first={first} today={today} selectedDate={selectedDate} counts={counts} onSelect={setChosenDate} onPrevious={() => moveMonth(-1)} onNext={() => moveMonth(1)} onToday={goToday} resultsId={resultsId} large />
+      <div className="calendar-legend" aria-hidden="true"><span><i className="legend-today" />오늘</span><span><i className="legend-selected" />선택한 날짜</span><span><i className="legend-event" />일정 있는 날</span></div>
+    </Panel>
+
+    <Panel title="선택한 날짜의 일정" className="selected-schedule-panel" action={<span className="subtle-label">{selectedEvents.length}개 일정</span>}>
+      <div className="selected-day-heading" role="status"><h3>{longDate(selectedDate)}</h3><span className={'calendar-countdown is-' + countdown.tone} aria-label={'오늘 기준 ' + countdown.label + ', ' + countdown.description}>{countdown.label}</span></div>
+      <div id={resultsId} role="region" aria-label={longDate(selectedDate) + ' 일정 상세'}>
+        {selectedEvents.length ? <div className="selected-event-list">{selectedEvents.map((event) => {
+          const job = jobsById.get(event.jobId);
+          const conflicts = eventConflicts(event, events, jobs, { id: event.id, jobId: event.jobId });
+          return <button type="button" className="schedule-detail-card" key={event.jobId + '/' + event.id} onClick={() => openJob(event.jobId)}>
+            <time className="schedule-detail-time">{event.time || '시간 미정'}</time>
+            <span className="schedule-detail-body"><small>{job.company}</small><strong>{event.title}</strong><span>{job.title}</span>{event.notes && <span className="schedule-event-notes">{event.notes}</span>}{!!conflicts.length && <span className="schedule-conflict">같은 시작 시각의 다른 일정이 {conflicts.length}개 있어요.</span>}</span>
+            <StatusBadge status={job.status} /><span className="schedule-open-arrow" aria-hidden="true">↗</span>
+          </button>;
+        })}</div> : <EmptyState title={selectedDate === today ? '오늘 등록된 일정이 없어요' : '선택한 날짜에 일정이 없어요'} description="다른 날짜를 선택하거나 공고 상세에서 전형 일정을 추가해보세요." action={<button type="button" className="text-link" onClick={() => navigate('/jobs')}>{preview ? '예시 공고 보기' : '내 공고 보기'}</button>} />}
+      </div>
+      <p className="schedule-page-help">{preview ? '예시 일정을 둘러보세요. 일정 추가·변경은 로그인 후 이용할 수 있어요.' : '일정을 누르면 연결된 공고에서 전형 내용을 확인·관리할 수 있어요.'}</p>
+    </Panel>
+
+    <Panel title={'앞으로 ' + UPCOMING_SCHEDULE_DAYS + '일 이내 일정'} className="next-schedule-panel" action={<span className="subtle-label">{upcoming.length}개 일정</span>}>
+      <p className="schedule-page-help">오늘 기준 D-DAY ~ D-{UPCOMING_SCHEDULE_DAYS} · {shortDate(today)} ~ {shortDate(addDays(today, UPCOMING_SCHEDULE_DAYS))}</p>
+      <div role="region" aria-label="오늘부터 10일 이내 전형 일정">
+        {upcoming.length ? <div className="next-event-list">{upcoming.map((event) => {
+          const job = jobsById.get(event.jobId), dday = scheduleDayCountdown(event.date, today);
+          return <button type="button" className="schedule-next-row" key={event.jobId + '/' + event.id} onClick={() => openJob(event.jobId)}>
+            <span className="next-event-date"><strong>{shortDate(event.date)}</strong><small>{event.time || '시간 미정'}</small></span>
+            <span className="next-event-body"><small>{job.company}</small><strong>{event.title}</strong></span>
+            <span className={'calendar-countdown is-' + dday.tone}>{dday.label}</span><span className="schedule-open-arrow" aria-hidden="true">↗</span>
+          </button>;
+        })}</div> : <EmptyState title="10일 이내에 예정된 전형 일정이 없어요" description="달력에서 다른 날짜의 일정을 확인할 수 있어요." />}
+      </div>
+    </Panel>
+  </div>;
 }

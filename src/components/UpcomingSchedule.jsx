@@ -1,10 +1,9 @@
 import React, { useId, useState } from 'react';
 import { longDate, shortDate } from '../domain/dates.js';
-import { calendarMonthDates, shiftCalendarMonth, scheduleDateCounts, selectScheduleEvents, scheduleDayCountdown } from '../domain/scheduleCalendar.js';
+import { shiftCalendarMonth, scheduleDateCounts, selectScheduleEvents, scheduleDayCountdown } from '../domain/scheduleCalendar.js';
 import { navigate } from '../hooks/useRoute.js';
 import { EmptyState, Panel } from './ui.jsx';
-
-const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
+import MonthCalendar from './MonthCalendar.jsx';
 
 export default function UpcomingSchedule({ jobs, events, today }) {
   const [selectedDate, setSelectedDate] = useState(null);
@@ -12,7 +11,6 @@ export default function UpcomingSchedule({ jobs, events, today }) {
   const resultsId = useId();
   const first = shiftCalendarMonth(today, monthOffset);
   const month = first.slice(0, 7);
-  const dates = calendarMonthDates(first);
   const selected = selectedDate?.startsWith(`${month}-`) ? selectedDate : null;
   const countdown = selected ? scheduleDayCountdown(selected, today) : null;
   const monthLabel = `${Number(first.slice(0, 4))}년 ${Number(first.slice(5, 7))}월`;
@@ -25,18 +23,7 @@ export default function UpcomingSchedule({ jobs, events, today }) {
   const matching = selectScheduleEvents(events, jobs, today, selected, month);
   const shown = selected ? matching : matching.slice(0, 2);
   return <Panel title="다가오는 일정" className="schedule-panel" action={<button type="button" className="text-link calendar-today" onClick={() => { setMonthOffset(0); setSelectedDate(today); }}>오늘</button>}>
-    <div className="schedule-calendar">
-      <div className="calendar-toolbar">
-        <div className="calendar-period-nav"><button type="button" className="calendar-period-button" aria-label="이전 달" onClick={() => move(-1)}>‹</button><span className="calendar-period-label" role="status" aria-label={`표시 월 ${monthLabel}`}>{monthLabel}</span><button type="button" className="calendar-period-button" aria-label="다음 달" onClick={() => move(1)}>›</button></div>
-      </div>
-      <div className="calendar-weekdays" aria-hidden="true">{WEEKDAYS.map((day) => <span key={day}>{day}</span>)}</div>
-      <div className="month-grid" role="group" aria-label={`${monthLabel} 일정 날짜 선택`}>{dates.map((date, index) => date ? <button type="button" key={date}
-        className={`calendar-day ${date === today ? 'is-today' : ''} ${date === selected ? 'is-selected' : ''}`}
-        aria-current={date === today ? 'date' : undefined} aria-pressed={date === selected} aria-controls={resultsId}
-        aria-label={`${longDate(date)}, 일정 ${counts.get(date) ?? 0}개`} onClick={() => setSelectedDate(date)}>
-        <strong>{Number(date.slice(8))}</strong><i className={`calendar-dot ${counts.has(date) ? 'has-events' : ''}`} aria-hidden="true" />
-      </button> : <span key={`empty-${index}`} className="calendar-placeholder" aria-hidden="true" />)}</div>
-    </div>
+    <MonthCalendar first={first} today={today} selectedDate={selected} counts={counts} onSelect={setSelectedDate} onPrevious={() => move(-1)} onNext={() => move(1)} resultsId={resultsId} />
     <div className="schedule-results" id={resultsId}>
       <div className={`schedule-selection ${selected ? 'has-date' : ''}`}>
         {countdown ? <div className="calendar-day-summary" role="status">
