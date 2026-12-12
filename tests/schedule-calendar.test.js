@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scheduleDateCounts, selectScheduleEvents } from '../src/domain/scheduleCalendar.js';
+import { calendarWindow, scheduleDateCounts, selectScheduleEvents } from '../src/domain/scheduleCalendar.js';
+import { addDays } from '../src/domain/dates.js';
 
 const jobs = [{ id: 'a', status: '관심' }, { id: 'b', status: '면접' }, { id: 'closed', status: '불합격' }];
 const event = (id, jobId, date, time = '') => ({ id, jobId, date, time, title: id });
@@ -26,4 +27,34 @@ test('날짜 표시 개수와 선택 목록은 종료 공고·삭제된 공고·
   const events = [event('active', 'a', '2026-12-13'), event('closed', 'closed', '2026-12-13'), event('missing', 'missing', '2026-12-13'), event('invalid', 'b', '2026-02-30')];
   assert.deepEqual([...scheduleDateCounts(events, jobs)], [['2026-12-13', 1]]);
   assert.deepEqual(selectScheduleEvents(events, jobs, '2026-12-12').map((item) => item.id), ['active']);
+});
+
+test('달력은 월요일부터 1주 7일 또는 정확히 4주 28일을 표시하고 연도를 넘는다', () => {
+  const week = calendarWindow('2026-12-13');
+  assert.equal(week.length, 7);
+  assert.equal(week[0], '2026-12-07');
+  assert.equal(week.at(-1), '2026-12-13');
+  const fourWeeks = calendarWindow('2026-12-12', 4);
+  assert.equal(fourWeeks.length, 28);
+  assert.equal(fourWeeks[0], '2026-12-07');
+  assert.equal(fourWeeks.at(-1), '2027-01-03');
+  assert.equal(new Set(fourWeeks).size, 28);
+  assert.throws(() => calendarWindow('2026-12-12', 2), RangeError);
+});
+
+test('4주 단위 이전·다음 구간은 날짜를 빠뜨리거나 중복하지 않는다', () => {
+  const current = calendarWindow('2026-12-12', 4);
+  const next = calendarWindow(addDays(current[0], 28), 4);
+  const previous = calendarWindow(addDays(next[0], -28), 4);
+  assert.equal(next[0], '2027-01-04');
+  assert.equal(addDays(current.at(-1), 1), next[0]);
+  assert.deepEqual(previous, current);
+});
+
+test('4주 범위는 평년 2월과 윤년 2월의 실제 날짜를 유지한다', () => {
+  assert.ok(calendarWindow('2027-02-15', 4).includes('2027-02-28'));
+  assert.ok(!calendarWindow('2027-02-15', 4).includes('2027-02-29'));
+  assert.ok(calendarWindow('2028-02-15', 4).includes('2028-02-29'));
+  const range = calendarWindow('2028-02-15', 4);
+  range.slice(1).forEach((date, index) => assert.equal(date, addDays(range[index], 1)));
 });
