@@ -1,6 +1,6 @@
 import React, { useId, useState } from 'react';
 import { longDate, shortDate } from '../domain/dates.js';
-import { calendarMonthDates, shiftCalendarMonth, scheduleDateCounts, selectScheduleEvents } from '../domain/scheduleCalendar.js';
+import { calendarMonthDates, shiftCalendarMonth, scheduleDateCounts, selectScheduleEvents, scheduleDayCountdown } from '../domain/scheduleCalendar.js';
 import { navigate } from '../hooks/useRoute.js';
 import { EmptyState, Panel } from './ui.jsx';
 
@@ -14,6 +14,7 @@ export default function UpcomingSchedule({ jobs, events, today }) {
   const month = first.slice(0, 7);
   const dates = calendarMonthDates(first);
   const selected = selectedDate?.startsWith(`${month}-`) ? selectedDate : null;
+  const countdown = selected ? scheduleDayCountdown(selected, today) : null;
   const monthLabel = `${Number(first.slice(0, 4))}년 ${Number(first.slice(5, 7))}월`;
   const move = (direction) => {
     setMonthOffset((offset) => offset + direction);
@@ -37,7 +38,13 @@ export default function UpcomingSchedule({ jobs, events, today }) {
       </button> : <span key={`empty-${index}`} className="calendar-placeholder" aria-hidden="true" />)}</div>
     </div>
     <div className="schedule-results" id={resultsId}>
-      <div className="schedule-selection"><p role="status">{selected ? `${longDate(selected)} · ${matching.length}개` : `${Number(first.slice(5, 7))}월의 가까운 일정`}</p>{selected && <button type="button" className="text-link" onClick={() => setSelectedDate(null)}>선택 해제</button>}</div>
+      <div className={`schedule-selection ${selected ? 'has-date' : ''}`}>
+        {countdown ? <div className="calendar-day-summary" role="status">
+          <strong className={`calendar-countdown is-${countdown.tone}`} title={countdown.description} aria-label={`오늘 기준 ${countdown.label}, ${countdown.description}`}>{countdown.label}</strong>
+          <div><p title={longDate(selected)}>{longDate(selected).replace(/^\d+년\s*/, '')}</p><small>오늘 기준 · 전형 일정 {matching.length}개</small></div>
+        </div> : <p role="status">{Number(first.slice(5, 7))}월의 가까운 일정</p>}
+        {selected && <button type="button" className="text-link" onClick={() => setSelectedDate(null)}>선택 해제</button>}
+      </div>
       <div className="upcoming-list" role="region" aria-label={selected ? `${longDate(selected)} 전형 일정` : `${monthLabel} 다가오는 전형 일정`}>
         {shown.length ? shown.map((event) => <button type="button" className="schedule-row" key={`${event.jobId}/${event.id}`} onClick={() => navigate(`/jobs/${event.jobId}`)}>
           <span className="date-chip"><small>{Number(event.date.slice(5, 7))}월</small><strong>{Number(event.date.slice(8))}</strong></span>

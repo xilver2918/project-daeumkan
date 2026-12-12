@@ -124,6 +124,14 @@ input[type='checkbox'] { flex-shrink: 0; width: 16px; height: 16px; margin: 0; a
 .calendar-day.is-selected .calendar-dot.has-events { background: #fff; }
 .schedule-selection { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-top: 12px; }
 .schedule-selection p { color: var(--muted); font-size: 11px; line-height: 1.6; }
+.schedule-selection.has-date { padding: 12px; border-radius: 10px; background: #f5f8f3; }
+.schedule-selection.has-date > .text-link { margin-left: auto; align-self: center; }
+.calendar-day-summary { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.calendar-day-summary p { color: var(--text); font-weight: 600; }
+.calendar-day-summary small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.calendar-countdown { display: grid; place-items: center; flex-shrink: 0; min-width: 60px; min-height: 42px; padding: 8px; border-radius: 8px; background: #deeadc; color: var(--brand); font-size: 16px; font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.calendar-countdown.is-soon, .calendar-countdown.is-today { background: #fff0d6; color: #88530e; }
+.calendar-countdown.is-past { background: #e9eeea; color: #647067; }
 .schedule-results { min-width: 0; }
 .schedule-row { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 16px; padding: 0; border: 0; background: transparent; text-align: left; }
 .schedule-row:hover .schedule-row__body > strong { color: var(--brand); }

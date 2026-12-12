@@ -36,3 +36,13 @@ export function calendarMonthDates(anchor) {
     return date.slice(0, 7) === first.slice(0, 7) ? date : null;
   });
 }
+
+export function scheduleDayCountdown(date, today) {
+  const days = daysUntil(date, today);
+  if (days === null) return null;
+  return {
+    label: days === 0 ? 'D-DAY' : days > 0 ? `D-${days}` : `D+${-days}`,
+    tone: days < 0 ? 'past' : days === 0 ? 'today' : days <= 3 ? 'soon' : 'future',
+    description: days === 0 ? '오늘' : days > 0 ? `오늘부터 ${days}일 남음` : `${-days}일 지난 날짜`,
+  };
+}

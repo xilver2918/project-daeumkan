@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calendarMonthDates, shiftCalendarMonth, scheduleDateCounts, selectScheduleEvents } from '../src/domain/scheduleCalendar.js';
+import { calendarMonthDates, shiftCalendarMonth, scheduleDateCounts, selectScheduleEvents, scheduleDayCountdown } from '../src/domain/scheduleCalendar.js';
 import { addDays } from '../src/domain/dates.js';
 
 const jobs = [{ id: 'a', status: '관심' }, { id: 'b', status: '면접' }, { id: 'closed', status: '불합격' }];
@@ -69,4 +69,20 @@ test('표시 월의 가까운 일정과 선택 날짜 조회에 다른 달의 �
   assert.deepEqual(selectScheduleEvents(events, jobs, '2026-12-12', null, '2027-01').map((item) => item.id), ['jan']);
   assert.deepEqual(selectScheduleEvents(events, jobs, '2026-12-12', '2026-11-30', '2026-11').map((item) => item.id), ['past']);
   assert.deepEqual(selectScheduleEvents(events, jobs, '2026-12-12', '2027-01-04', '2026-12'), []);
+});
+
+test('선택 날짜의 디데이는 오늘을 기준으로 미래·당일·지난 날짜를 구분한다', () => {
+  assert.deepEqual(scheduleDayCountdown('2026-12-15', '2026-12-12'), { label: 'D-3', tone: 'soon', description: '오늘부터 3일 남음' });
+  assert.equal(scheduleDayCountdown('2026-12-26', '2026-12-12').label, 'D-14');
+  assert.equal(scheduleDayCountdown('2026-12-26', '2026-12-12').tone, 'future');
+  assert.deepEqual(scheduleDayCountdown('2026-12-12', '2026-12-12'), { label: 'D-DAY', tone: 'today', description: '오늘' });
+  assert.deepEqual(scheduleDayCountdown('2026-12-10', '2026-12-12'), { label: 'D+2', tone: 'past', description: '2일 지난 날짜' });
+});
+
+test('디데이는 연도·윤년 경계의 실제 일수를 계산하고 잘못된 날짜에는 표시하지 않는다', () => {
+  assert.equal(scheduleDayCountdown('2027-01-01', '2026-12-31').label, 'D-1');
+  assert.equal(scheduleDayCountdown('2028-03-01', '2028-02-28').label, 'D-2');
+  assert.equal(scheduleDayCountdown('2027-03-01', '2027-02-28').label, 'D-1');
+  assert.equal(scheduleDayCountdown('2027-02-29', '2027-02-28'), null);
+  assert.equal(scheduleDayCountdown('2027-02-28', ''), null);
 });
