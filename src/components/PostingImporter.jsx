@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { extractPosting, IMPORT_LIMIT, importValueLabel } from '../domain/postingImport.js';
 import { Button } from './ui.jsx';
 
-export default function PostingImporter({ values, onApply }) {
+export default function PostingImporter({ values, onApply, onDirtyChange }) {
   const [body, setBody] = useState('');
   const [result, setResult] = useState(null);
   const [selected, setSelected] = useState([]);
   const [message, setMessage] = useState('');
+  useEffect(() => { onDirtyChange?.(!!body); }, [body, onDirtyChange]);
   const analyze = () => {
     const next = extractPosting(body); setResult(next); setMessage('');
     setSelected(next.candidates.filter(({ key }) => key === 'deadline' ? values.deadlineKind === 'unknown' && !values.deadline : !values[key]).map(({ key }) => key));

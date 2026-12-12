@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { todayKey } from './domain/dates.js';
 import { createId } from './domain/records.js';
 import { errorMessage } from './domain/errors.js';
+import { requestDiscard } from './domain/unsavedChanges.js';
 import { navigate, useRoute } from './hooks/useRoute.js';
 import useFirebaseAuth from './hooks/useFirebaseAuth.js';
 import useJobs from './hooks/useJobs.js';
@@ -37,6 +38,7 @@ function Workspace({ workspace, user = null, onExit, onRequestAuth }) {
   const [exiting, setExiting] = useState(false);
   const [memberPrompt, setMemberPrompt] = useState(false);
   const route = useRoute();
+  useEffect(() => { setForm(null); }, [route]);
   const page = route.startsWith('/jobs') ? 'jobs' : route === '/schedule' ? 'schedule' : 'dashboard';
   const selectedId = route.startsWith('/jobs/') ? route.slice(6) : null;
   const selectedJob = data.jobs.find((job) => job.id === selectedId);
@@ -80,7 +82,7 @@ function Workspace({ workspace, user = null, onExit, onRequestAuth }) {
 
   const saveJob = async (value, editingId, newId, revision) => {
     const record = editingId ? await data.update(editingId, { type: 'edit', value }, revision) : await data.create(newId, value);
-    setForm(null); navigate(`/jobs/${record.id}`);
+    setForm(null); navigate(`/jobs/${record.id}`, { saved: true });
   };
   const report = (failure) => failure?.code === 'daeumkan/auth-required' ? requireAuth() : setToast({ message: errorMessage(failure) });
   const runTaskCommand = async (command, undo = false) => {
@@ -108,12 +110,12 @@ function Workspace({ workspace, user = null, onExit, onRequestAuth }) {
     catch (failure) { report(failure); }
   };
   const exit = async () => {
-    if (blocked) return;
+    if (blocked || !requestDiscard()) return;
     setExiting(true);
     try { await onExit(); }
     catch (failure) { report(failure); setExiting(false); }
   };
-  const reload = () => { setForm(null); setToast(null); data.refresh(); };
+  const reload = () => { if (requestDiscard()) { setForm(null); setToast(null); data.refresh(); } };
   return <><Layout page={page} today={today} jobCount={data.jobs.length} onAdd={() => openForm()} preview={preview} user={user} onExit={exit} onRefresh={reload} busy={blocked} readError={!!data.error && !preview}>
     {data.error && <div className="data-error" role="alert"><strong>{data.error}</strong>{!preview && <Button variant="secondary" onClick={reload} disabled={blocked}>새로 불러오기</Button>}</div>}
     {data.loading ? <div className="workspace-loading" role="status">나의 지원 기록을 불러오고 있어요…</div> : data.error && !data.jobs.length && !preview ? null : <fieldset className="workspace-controls" disabled={blocked || (!!data.error && !preview)} aria-busy={data.busy}>
@@ -124,7 +126,7 @@ function Workspace({ workspace, user = null, onExit, onRequestAuth }) {
     </fieldset>}
   </Layout>
     {selectedJob && !form && !data.loading && !memberPrompt && <JobDetail key={selectedJob.id} job={selectedJob} today={today} tasks={data.tasks.filter((task) => task.jobId === selectedJob.id)} events={data.events.filter((event) => event.jobId === selectedJob.id)} allEvents={data.events} jobs={data.jobs} onClose={() => navigate('/jobs')} onEdit={openForm} onDelete={deleteJob} onStatus={changeStatus} onToggleTask={toggleTask} onTaskSave={(action, revision) => data.update(selectedJob.id, action, revision)} onEventSave={(action, revision) => data.update(selectedJob.id, action, revision)} busy={blocked} preview={preview} onRequireAuth={requireAuth} />}
-    {form && <JobForm job={form.job} jobs={data.jobs} onSave={saveJob} onClose={() => setForm(null)} />}
+    {form && <JobForm job={form.job} jobs={data.jobs} onSave={saveJob} onClose={() => { if (requestDiscard()) setForm(null); }} />}
     {memberPrompt && <MemberPrompt onClose={() => setMemberPrompt(false)} onAuth={onRequestAuth} />}
     <Toast message={toast?.message} action={toast?.action} onClose={clearToast} />
   </>;

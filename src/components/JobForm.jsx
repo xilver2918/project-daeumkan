@@ -4,6 +4,8 @@ import { errorMessage } from '../domain/errors.js';
 import { DEADLINE_KINDS, validateJob } from '../domain/jobs.js';
 import { Button, Dialog } from './ui.jsx';
 import PostingImporter from './PostingImporter.jsx';
+import useUnsavedChanges from '../hooks/useUnsavedChanges.js';
+import { draftChanged } from '../domain/unsavedChanges.js';
 
 const initialValues = { sourceUrl: '', company: '', title: '', region: '', employmentType: '인턴', deadlineKind: 'unknown', deadline: '', notes: '' };
 
@@ -20,6 +22,9 @@ export default function JobForm({ job, jobs, onClose, onSave }) {
   const [submitting, setSubmitting] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [taskAutomation, setTaskAutomation] = useState(true);
+  const [importDirty, setImportDirty] = useState(false);
+  const baseline = useRef(Object.fromEntries(Object.keys(initialValues).map((key) => [key, job?.[key] ?? initialValues[key]])));
+  useUnsavedChanges(draftChanged(baseline.current, values) || (!job && !taskAutomation) || importDirty);
   const change = (event) => { const { name, value } = event.target; setValues((current) => ({ ...current, [name]: value })); setErrors((current) => ({ ...current, [name]: '' })); };
   const inputProps = (name) => ({ id: name, name, value: values[name], onChange: change, ...(name === 'deadline' ? { onInput: change } : {}), 'aria-invalid': !!errors[name], 'aria-describedby': errors[name] ? `${name}-error` : undefined });
   const submit = async (event) => {
@@ -35,7 +40,7 @@ export default function JobForm({ job, jobs, onClose, onSave }) {
   return <Dialog title={job ? '공고 정보 수정' : '새로운 기회 담기'} description="공고 링크와 정보를 입력해 나만의 지원 기록을 시작하세요." onClose={submitting ? () => {} : onClose} wide>
     <form onSubmit={submit} noValidate className="job-form">
       <fieldset className="job-form-controls" disabled={submitting}>
-      <PostingImporter values={values} onApply={(patch) => { setValues((current) => ({ ...current, ...patch })); setErrors((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !Object.hasOwn(patch, key)))); }} />
+      <PostingImporter onDirtyChange={setImportDirty} values={values} onApply={(patch) => { setValues((current) => ({ ...current, ...patch })); setErrors((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !Object.hasOwn(patch, key)))); }} />
       <Field label="원문 링크" name="sourceUrl" error={errors.sourceUrl}><input {...inputProps('sourceUrl')} type="url" placeholder="https://채용사이트/공고주소" maxLength={2048} /><small>원문을 다시 확인할 수 있도록 링크를 보관해두세요.</small></Field>
       <div className="form-grid"><Field label="회사·기관명 *" name="company" error={errors.company}><input {...inputProps('company')} placeholder="예: 그로브" maxLength={80} autoComplete="organization" required /></Field><Field label="공고명·직무 *" name="title" error={errors.title}><input {...inputProps('title')} placeholder="예: 서비스 운영 인턴" maxLength={120} required /></Field>
         <Field label="근무 지역" name="region"><input {...inputProps('region')} placeholder="예: 전주" maxLength={80} /></Field><Field label="채용 형태" name="employmentType"><select {...inputProps('employmentType')}>{['인턴', '신입', '계약직', '현장실습', '기타'].map((value) => <option key={value}>{value}</option>)}</select></Field>
