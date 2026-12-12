@@ -20,7 +20,7 @@
 | 서로 다른 디자인 패턴 8종 이상 | 9종 실제 기능 연결·단위 검증·근거 기록 | `docs/pattern-evidence.md`, `src/application`, `src/services`, `src/domain` | 최종 기능 통합 후 회귀 검증과 제출 보고서 반영 |
 | 핵심 규칙 자동화 테스트 | 단위·저장 대역 111개, 별도 Rules 에뮬레이터 20개 통과 | `tests/*.test.js`, `tests/firestore/security.test.js`, `docs/implementation-05.md` | 추가 기능·실제 서버 회귀와 원격 CI 실행 검증 |
 | GitHub Actions 빌드·테스트 | 워크플로·앱 잠금 파일 추가, 새 설치/테스트/빌드·Rules·문법 로컬 확인 | .github/workflows/ci.yml, docs/implementation-07.md | 푸시 후 두 작업 성공과 실행 SHA·링크 확인 |
-| JCloud 배포 | 미진행 | 배포 주소 없음 | 외부 주소에서 화면·Firebase 연결 확인 |
+| JCloud 배포 | 정적 배포·외부 로그인 화면·미리보기·버전 확인 | http://s.jedutools.io:22252/, docs/deployment.md | 배포 주소에서 회원 로그인·저장·재로그인 회귀 |
 | Git 저장소·README·소스 | 로컬 커밋과 문서 있음 | Git 이력, `README.md` | 원격 반영과 제출 기준 전체 SHA 확인 |
 | 최종 보고서 PDF | Markdown 초안 작성 | `docs/report-draft.md` | 실제 결과·그림·캡처 보완, PDF 작성·확인 |
 | 1~3분 시연 영상 | 미제작 | 없음 | 배포된 서비스로 핵심 동작 촬영 |
@@ -67,7 +67,7 @@
 
 달력의 마스킹테이프 이름, 한국 시간 기준 앞뒤 1년의 일정 작성·날짜 변경 제한, 계정 전체 300개 제한을 추가했다. 지난 일정·종료 공고도 개수에 포함하고 기존 기록은 자동 삭제하지 않는다. 일정 추가·삭제·공고 삭제와 개수 갱신을 같은 트랜잭션으로 처리한다. 단위/대역 107개·Rules 20개·빌드와 실제 계정의 개수 전환·화면 검증은 [13차 기록](implementation-13.md)을 따른다.
 
-변경 요청을 네 처리자에게 넘기는 책임 연쇄를 추가해 패턴 9종, 단위/대역 111개와 빌드를 확인했다. 사용자 요청에 따라 main 단일 브랜치에서 기능별 커밋을 유지한다. [14차 기록](implementation-14.md)에 구조 변경을 정리했다. JCloud 설정은 [배포 기록](deployment.md)에 준비했으며 실제 접속은 아직 확인 전이다.
+변경 요청을 네 처리자에게 넘기는 책임 연쇄를 추가해 패턴 9종, 단위/대역 111개와 빌드를 확인했다. 사용자 요청에 따라 main 단일 브랜치에서 기능별 커밋을 유지한다. [14차 기록](implementation-14.md)에 구조 변경을 정리했다. JCloud 설정은 [배포 기록](deployment.md)에 준비했으며 사용자 PC에서 배포를 실행했고 외부 22252에서 화면과 배포 SHA를 확인했다. 실제 회원 회귀는 남아 있다.
 
 ## 앞으로 남길 증거
 
