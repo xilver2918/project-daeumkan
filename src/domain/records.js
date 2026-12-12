@@ -26,10 +26,7 @@ export function newRecord(value, ownerId, now, id = '') {
 }
 
 export function reviseRecord(record, expectedRevision, action, now) {
-  if (record.revision !== expectedRevision) throw appError('daeumkan/conflict', '다른 창에서 기록이 바뀌었어요. 새로 불러온 뒤 다시 시도해주세요.');
-  const next = recordChanges.handle({ record, action, now });
-  if (next === record) return record;
-  return { ...next, revision: record.revision + 1, updatedAt: now };
+  return recordChanges.handle({ record, expectedRevision, action, now });
 }
 
 export function checkRecord(record, ownerId) {

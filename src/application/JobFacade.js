@@ -72,7 +72,7 @@ export class JobFacade {
       }
       return result;
     } catch (error) {
-      if (this.#active) this.#setState({ error: ['daeumkan/limit', 'daeumkan/invalid', 'daeumkan/duplicate', 'daeumkan/quota-data', 'daeumkan/quota-migration'].includes(error.code) ? '' : errorMessage(error), eventUsage: this.repository.eventUsage ?? this.#snapshot.eventUsage });
+      if (this.#active) this.#setState({ error: ['daeumkan/limit', 'daeumkan/invalid', 'daeumkan/closed', 'daeumkan/duplicate', 'daeumkan/quota-data', 'daeumkan/quota-migration'].includes(error.code) ? '' : errorMessage(error), eventUsage: this.repository.eventUsage ?? this.#snapshot.eventUsage });
       throw error;
     } finally {
       this.#locked = false;

@@ -1,9 +1,9 @@
 import { appError } from '../errors.js';
 import { eventFields, EVENT_LIMIT, validEventId } from '../events.js';
 import { todayKey } from '../dates.js';
-import { RecordChangeHandler } from './RecordChangeHandler.js';
+import { ActionChangeHandler } from './RecordChangeHandler.js';
 
-export class EventChangeHandler extends RecordChangeHandler {
+export class EventChangeHandler extends ActionChangeHandler {
   constructor() { super(['eventAdd', 'eventEdit', 'eventRemove']); }
 
   apply({ record, action, now }) {
