@@ -12,20 +12,20 @@
 
 | 항목 | 현재 상태 | 저장소 근거 | 완료로 바꾸기 위한 확인 |
 |---|---|---|---|
-| React 또는 Vue, JS 또는 TS 사용 | React + JavaScript, 로컬 테스트·빌드 통과 | package.json, src/main.jsx | CI의 잠금 파일 설치·빌드 재현 |
+| React 또는 Vue, JS 또는 TS 사용 | React + JavaScript, 로컬·원격 CI 테스트·빌드 통과 | package.json, src/main.jsx, docs/implementation-07.md | 최종 제출 커밋의 CI 상태 확인 |
 | 회원가입·로그인·로그아웃 | 실제 두 계정 가입·실패/성공·로그아웃 확인 | `src/pages/AuthPage.jsx`, `docs/implementation-04.md` | JCloud 배포 환경에서 재확인 |
 | Firebase 사용자별 CRUD | 실제 등록·조회·수정·삭제·상태 이력·새로고침·재로그인 유지 확인 | `src/services/jobRepository.js`, `docs/implementation-04.md` | 네트워크 저장 실패 추가 검증 |
 | 비로그인·타 사용자 접근 거절 | 기존 실제 서버의 읽기·생성·수정 거절, 새 Rules의 삭제·저장 순번 접근 포함 에뮬레이터 20개 통과 | `firestore.rules`, `tests/firestore/security.test.js`, `docs/implementation-05.md` | 실제 서버 비소유자 삭제 거절과 추가 회귀 확인 |
 | 서비스 규칙과 오류·빈 상태 처리 | 기본 화면·도메인 규칙 구현, 일부 단위 테스트 통과 | `src/domain`, `src/hooks/useJobs.js`, `src/components` | 실제 서버 실패·충돌·계정 변경을 포함한 통합 검증 |
 | 서로 다른 디자인 패턴 8종 이상 | 9종 실제 기능 연결·단위 검증·근거 기록 | `docs/pattern-evidence.md`, `src/application`, `src/services`, `src/domain` | 최종 기능 통합 후 회귀 검증과 제출 보고서 반영 |
-| 핵심 규칙 자동화 테스트 | 단위·저장 대역 111개, 별도 Rules 에뮬레이터 20개 통과 | `tests/*.test.js`, `tests/firestore/security.test.js`, `docs/implementation-05.md` | 추가 기능·실제 서버 회귀와 원격 CI 실행 검증 |
-| GitHub Actions 빌드·테스트 | 워크플로·앱 잠금 파일 추가, 새 설치/테스트/빌드·Rules·문법 로컬 확인 | .github/workflows/ci.yml, docs/implementation-07.md | 푸시 후 두 작업 성공과 실행 SHA·링크 확인 |
+| 핵심 규칙 자동화 테스트 | 로컬 단위·저장 대역 111개, Rules 20개 통과. 원격 두 CI 작업도 성공 | `tests/*.test.js`, `tests/firestore/security.test.js`, `docs/implementation-07.md` | 실제 서버의 남은 회귀 확인 |
+| GitHub Actions 빌드·테스트 | eff3f11에서 테스트·빌드와 Rules 두 작업 성공 | [CI #8](https://github.com/xilver2918/project-daeumkan/actions/runs/48997112377), docs/implementation-07.md | 최종 제출 커밋에서도 성공 확인 |
 | JCloud 배포 | 정적 배포·외부 로그인 화면·미리보기·버전 확인 | http://s.jedutools.io:22252/, docs/deployment.md | 배포 주소에서 회원 로그인·저장·재로그인 회귀 |
 | Git 저장소·README·소스 | 로컬 커밋과 문서 있음 | Git 이력, `README.md` | 원격 반영과 제출 기준 전체 SHA 확인 |
 | 최종 보고서 PDF | Markdown 초안 작성 | `docs/report-draft.md` | 실제 결과·그림·캡처 보완, PDF 작성·확인 |
 | 1~3분 시연 영상 | 미제작 | 없음 | 배포된 서비스로 핵심 동작 촬영 |
 
-패턴 구현과 정리는 사용자가 푸시했다고 알려 주었다. 현재 로컬 원격 추적 참조 `origin/main`은 `a9bf0ae`이다. 할 일 기능의 추가 커밋은 이번 작업에서 원격 푸시하지 않았다.
+2026-12-13 README 정리 직전 로컬 main과 원격 추적 참조 origin/main은 모두 `eff3f114281d3c0220a09b745f58a2c8e6d62e18`로 일치했다. 사용자가 푸시한 이 커밋의 원격 CI 성공을 확인했다. 이후 README·문서 수정은 별도 커밋이며 자동으로 푸시하지 않는다.
 
 ## 서비스 기능 8개 진행표
 
@@ -53,7 +53,7 @@
 7. 할 일 생성·사용자 관리 구현을 마쳤고 최신 규칙 게시와 실제 서버 저장·재로그인 유지도 확인했다. 본문 입력 보조·사용자 일정 관리도 완료했다. 다음은 CI와 배포 환경을 포함한 최종 검증이다.
 8. CI, JCloud 배포, 최종 보고서·영상 순으로 마무리한다.
 
-2026-12-12에 CI 설정을 추가했고 루트 잠금 파일의 하위 의존성 누락을 새 설치 검사에서 발견·수정했다. 새 설치에서 단위/대역 72개와 빌드가 통과했고, 같은 Rules 테스트 잠금 파일의 새 도구 설치 후 에뮬레이터 10개도 재실행해 통과했다. actionlint 검사도 통과했다. 원격 Actions 성공과 JCloud 배포는 아직 확인 전이다. 자세한 환경과 실행 범위는 [7차 기록](implementation-07.md)을 따른다.
+2026-12-12에 CI 설정을 추가했고 루트 잠금 파일의 하위 의존성 누락을 새 설치 검사에서 발견·수정했다. 당시 새 설치에서 단위/대역 72개와 빌드, Rules 10개와 actionlint가 통과했다. 이후 2026-12-13 eff3f11의 원격 두 작업 성공을 확인했다. JCloud 정적 배포와 외부 화면도 확인했으며 실제 회원의 배포 환경 회귀는 남아 있다. 자세한 CI 환경과 실행 링크는 [7차 기록](implementation-07.md)을 따른다.
 
 대시보드의 날짜 선택·해당일 조회와 1주/4주 달력을 추가했다. 추가 규칙 테스트 6개를 포함해 총 78개와 빌드가 통과했고, 실제 계정의 12월·2월 선택과 상세 이동, 좁은/넓은 화면의 가로 넘침 없음을 확인했다. 커밋은 날짜 선택과 4주 확장으로 분리했으며 [8차 기록](implementation-08.md)에 정리했다.
 

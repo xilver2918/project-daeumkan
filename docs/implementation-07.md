@@ -45,7 +45,20 @@ Rules 실행에는 Java 21 이상이 필요하다. Windows의 도구 설치 경�
 
 ## 원격 실행 확인
 
-워크플로 추가와 로컬 검증을 원격 Actions 성공으로 계산하지 않는다. 이번 작업에서는 푸시하지 않는다. 사용자가 커밋을 푸시하면 [저장소 Actions](https://github.com/xilver2918/project-daeumkan/actions/workflows/ci.yml)에서 실행을 확인한다.
+초기 CI 작성 당시에는 원격 성공이 확인되지 않았다. 이후 사용자의 푸시를 반영해 2026-12-13에 아래 실행의 요약 화면을 직접 확인했다.
+
+| 항목 | 확인 결과 |
+|---|---|
+| 실행 | [CI #8](https://github.com/xilver2918/project-daeumkan/actions/runs/48997112377), main push |
+| 대상 SHA | `eff3f114281d3c0220a09b745f58a2c8e6d62e18` |
+| 실행 시각 | 2026-12-13 01:22 한국 시간 |
+| Unit tests and production build | 성공, 10초 |
+| Firestore Security Rules | 성공, 29초 |
+| 전체 상태 | Success, 31초 |
+
+공개 요약의 커밋·실행 상태·두 작업의 성공을 확인했다. 로그인해야 열리는 상세 로그를 읽은 결과로 기록하지 않는다. 최신 로컬 검사 수는 단위/SDK 대역 111개, Rules 20개이며 각각 [14차](implementation-14.md)·[13차](implementation-13.md) 기록에 있다.
+
+이후 변경의 CI 확인 순서는 다음과 같다.
 
 1. 푸시한 커밋 SHA와 실행 대상 SHA가 일치하는지 확인한다.
 2. 두 작업이 모두 성공했는지 확인한다. 설치·테스트·빌드 중 실패한 단계가 있으면 해당 로그를 보고 수정한다.
