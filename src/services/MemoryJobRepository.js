@@ -1,6 +1,7 @@
 import { createDemoData } from '../data/demo.js';
 import { appError } from '../domain/errors.js';
 import { checkRecord, creationMatches, newRecord, reviseRecord } from '../domain/records.js';
+import { normalizeUrl } from '../domain/jobs.js';
 
 export function demoRecords(today) {
   const data = createDemoData(today);
@@ -19,7 +20,18 @@ export class MemoryJobRepository {
 
   async load() { return structuredClone([...this.#records.values()]); }
 
+  assertUniqueUrl(sourceUrl, id) {
+    const target = normalizeUrl(sourceUrl);
+    if (!target) return;
+    for (const record of this.#records.values()) {
+      if (record.id !== id && record.sourceUrl && normalizeUrl(record.sourceUrl) === target) {
+        throw appError('daeumkan/duplicate', '이미 저장한 공고 링크예요. 기존 공고를 확인해주세요.');
+      }
+    }
+  }
+
   async create(id, value) {
+    this.assertUniqueUrl(value.sourceUrl, id);
     if (typeof id !== 'string' || !/^[a-zA-Z0-9-]{1,128}$/.test(id)) throw appError('daeumkan/id', '올바르지 않은 공고 번호입니다.');
     const existing = this.#records.get(id);
     if (existing) {
@@ -33,6 +45,7 @@ export class MemoryJobRepository {
   }
 
   async update(id, revision, action) {
+    if (action.type === 'edit') this.assertUniqueUrl(action.value.sourceUrl, id);
     const current = this.#records.get(id);
     if (!current) throw appError('daeumkan/missing', '공고를 찾지 못했어요. 새로 불러와주세요.');
     const next = reviseRecord(current, revision, action, this.clock());

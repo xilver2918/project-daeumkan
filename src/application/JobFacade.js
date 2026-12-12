@@ -4,7 +4,7 @@ import { CommandInvoker, ToggleTaskCommand } from './TaskCommand.js';
 import { WorkspaceSubject } from './WorkspaceSubject.js';
 
 export class JobFacade {
-  #snapshot = { records: [], loading: true, busy: false, error: '' };
+  #snapshot = { records: [], loading: true, busy: false, error: '', readIssues: [] };
   #locked = false;
   #active = true;
   #preview;
@@ -47,7 +47,7 @@ export class JobFacade {
     this.#setState({ loading: true, error: '' });
     try {
       const records = await this.repository.load();
-      if (this.#active) this.#setState({ records });
+      if (this.#active) this.#setState({ records, readIssues: this.repository.readIssues ?? [] });
     } catch (error) {
       if (this.#active) this.#setState({ error: errorMessage(error) });
     } finally {

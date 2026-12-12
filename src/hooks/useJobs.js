@@ -12,7 +12,7 @@ export default function useJobs(workspace) {
     return () => { unsubscribe(); workspace.deactivate(); };
   }, [workspace]);
   return {
-    ...flattenRecords(state.records), loading: state.loading, busy: state.busy, error: state.error,
+    ...flattenRecords(state.records), loading: state.loading, busy: state.busy, error: state.error, readIssues: state.readIssues,
     refresh: () => workspace.refresh(),
     create: (id, value) => workspace.create(id, value),
     update: (id, action, revision) => workspace.update(id, action, revision),

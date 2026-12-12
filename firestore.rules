@@ -6,10 +6,21 @@ rules_version = '2';
 // A task has id/title/dueDate/dueTime/completed; optional templateKey/userEdited/deleted retain automatic-task edits.
 // Creates validate every initial entry. Updates validate every inserted/changed entry (at most 2 tasks,
 // 1 history item, 1 event per operation); unchanged legacy entries are preserved, not retroactively certified.
+// users/{uid}/locks/jobUrls: revision (positive int), updatedAt (request.time).
+// URL creates/changes and deletions use this owner-only serialization counter with the job transaction.
 service cloud.firestore {
   match /databases/{database}/documents {
     function isOwner(uid) {
       return request.auth != null && request.auth.uid == uid;
+    }
+    function validUrlLock(d) {
+      return d.keys().hasAll(['revision', 'updatedAt']) && d.keys().hasOnly(['revision', 'updatedAt'])
+        && d.revision is int && d.revision > 0 && d.updatedAt == request.time;
+    }
+    function urlWriteAuthorized(uid) {
+      let path = /databases/$(database)/documents/users/$(uid)/locks/jobUrls;
+      return existsAfter(path) && getAfter(path).data.updatedAt == request.time
+        && getAfter(path).data.revision == (exists(path) ? get(path).data.revision + 1 : 1);
     }
     function validStatus(status) {
       return status in ['관심', '지원 완료', '서류 합격', '면접', '최종 합격', '불합격', '지원 취소'];
@@ -93,16 +104,26 @@ service cloud.firestore {
     match /users/{uid}/jobs/{jobId} {
       allow read: if isOwner(uid);
       allow create: if isOwner(uid) && validJob(request.resource.data, uid)
+        && (request.resource.data.sourceUrl == '' || urlWriteAuthorized(uid))
         && request.resource.data.revision == 0 && request.resource.data.status == '관심'
         && request.resource.data.history.size() == 0 && request.resource.data.events.size() == 0
         && validInitialTasks(request.resource.data, jobId)
         && request.resource.data.createdAt == request.time;
       allow update: if isOwner(uid) && validJob(request.resource.data, uid)
+        && (request.resource.data.sourceUrl == resource.data.sourceUrl || urlWriteAuthorized(uid))
         && validChangedEntries(request.resource.data, jobId)
         && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.revision == resource.data.revision + 1;
-      allow delete: if isOwner(uid);
+      allow delete: if isOwner(uid) && (resource.data.sourceUrl == '' || urlWriteAuthorized(uid));
+    }
+    match /users/{uid}/locks/{lockId} {
+      allow read: if isOwner(uid) && lockId == 'jobUrls';
+      allow create: if isOwner(uid) && lockId == 'jobUrls' && validUrlLock(request.resource.data)
+        && request.resource.data.revision == 1;
+      allow update: if isOwner(uid) && lockId == 'jobUrls' && validUrlLock(request.resource.data)
+        && request.resource.data.revision == resource.data.revision + 1;
+      allow delete: if false;
     }
     match /{document=**} { allow read, write: if false; }
   }

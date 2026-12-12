@@ -118,6 +118,7 @@ function Workspace({ workspace, user = null, onExit, onRequestAuth }) {
   const reload = () => { if (requestDiscard()) { setForm(null); setToast(null); data.refresh(); } };
   return <><Layout page={page} today={today} jobCount={data.jobs.length} onAdd={() => openForm()} preview={preview} user={user} onExit={exit} onRefresh={reload} busy={blocked} readError={!!data.error && !preview}>
     {data.error && <div className="data-error" role="alert"><strong>{data.error}</strong>{!preview && <Button variant="secondary" onClick={reload} disabled={blocked}>새로 불러오기</Button>}</div>}
+    {!!data.readIssues?.length && <div className="data-error" role="alert"><div><strong>형식을 확인할 수 없는 기록 {data.readIssues.length}개를 제외하고 불러왔어요.</strong><p>확인이 필요한 기록 ID: {data.readIssues.map((issue) => issue.id).join(', ')}. 원본을 확인·수정한 뒤 새로 불러와주세요.</p></div><Button variant="secondary" onClick={reload} disabled={blocked}>새로 불러오기</Button></div>}
     {data.loading ? <div className="workspace-loading" role="status">나의 지원 기록을 불러오고 있어요…</div> : data.error && !data.jobs.length && !preview ? null : <fieldset className="workspace-controls" disabled={blocked || (!!data.error && !preview)} aria-busy={data.busy}>
       {data.busy && <p className="save-status" role="status">서버에 저장 중…</p>}
       {page === 'dashboard' && <Dashboard {...data} today={today} onToggleTask={toggleTask} onAdd={() => openForm()} preview={preview} />}

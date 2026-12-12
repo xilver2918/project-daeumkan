@@ -122,3 +122,55 @@ test('조회하지 않는 다른 경로와 사용자 루트 문서 접근을 거
   await assertFails(sdk.getDoc(sdk.doc(database, 'users', other)));
   await assertFails(sdk.setDoc(sdk.doc(database, 'unscoped', 'job-1'), { ownerId: owner }));
 });
+
+test('서로 다른 클라이언트가 같은 링크를 동시에 저장하면 한 공고만 생성된다', async () => {
+  const value = { ...draft, sourceUrl: 'https://example.com/jobs/concurrent' };
+  const first = repository(db()), second = repository(db());
+  const results = await Promise.allSettled([first.create('tab-a', value), second.create('tab-b', value)]);
+  assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
+  assert.equal(results.find((result) => result.status === 'rejected').reason.code, 'daeumkan/duplicate');
+  const jobs = await first.load(); assert.equal(jobs.length, 1);
+  const retry = await first.create(jobs[0].id, value); assert.equal(retry.id, jobs[0].id);
+  assert.equal((await first.load()).length, 1);
+});
+
+test('링크 변경 중복은 원본을 보존하고 변경·삭제 후 URL을 다시 사용할 수 있다', async () => {
+  const adapter = repository(db());
+  const first = { ...draft, sourceUrl: 'https://example.com/jobs/first' };
+  const second = { ...draft, sourceUrl: 'https://example.com/jobs/second' };
+  await adapter.create('first', first); await adapter.create('second', second);
+  await assert.rejects(adapter.update('second', 0, { type: 'edit', value: first }), { code: 'daeumkan/duplicate' });
+  const edited = await adapter.update('first', 0, { type: 'edit', value: { ...first, sourceUrl: 'https://example.com/jobs/changed' } });
+  await adapter.create('reuse', first);
+  await adapter.remove('first', edited.revision);
+  await adapter.create('after-delete', { ...first, sourceUrl: 'https://example.com/jobs/changed' });
+  assert.equal((await adapter.load()).length, 3);
+});
+
+test('URL 등록·변경·삭제에서 중복 확인 revision을 함께 쓰지 않으면 거절한다', async () => {
+  const database = db(), adapter = repository(database);
+  await assertFails(sdk.setDoc(reference(database), { ...createValue(), sourceUrl: 'https://example.com/jobs/raw' }));
+  await adapter.create('job-1', { ...draft, sourceUrl: 'https://example.com/jobs/original' });
+  const target = reference(database);
+  await assertFails(sdk.updateDoc(target, { sourceUrl: 'https://example.com/jobs/bypass', revision: 1, updatedAt: sdk.serverTimestamp() }));
+  await assertFails(sdk.deleteDoc(target));
+  assert.equal((await adapter.load())[0].revision, 0);
+});
+
+test('중복 확인 문서는 본인만 읽고 revision·시각·필드 형식을 지키며 초기화할 수 없다', async () => {
+  const database = db();
+  const lock = sdk.doc(database, 'users', owner, 'locks', 'jobUrls');
+  await assertSucceeds(sdk.setDoc(lock, { revision: 1, updatedAt: sdk.serverTimestamp() }));
+  for (const value of [{ revision: 1 }, { revision: 3 }, { revision: '2' }, { revision: 2, extra: true }]) {
+    await assertFails(sdk.setDoc(lock, { ...value, updatedAt: sdk.serverTimestamp() }));
+  }
+  await assertSucceeds(sdk.setDoc(lock, { revision: 2, updatedAt: sdk.serverTimestamp() }));
+  await assertFails(sdk.deleteDoc(lock));
+  for (const uid of [null, other]) {
+    const target = sdk.doc(db(uid), 'users', owner, 'locks', 'jobUrls');
+    await assertFails(sdk.getDoc(target));
+    await assertFails(sdk.setDoc(target, { revision: 3, updatedAt: sdk.serverTimestamp() }));
+    await assertFails(sdk.deleteDoc(target));
+  }
+  await assertFails(sdk.setDoc(sdk.doc(database, 'users', owner, 'locks', 'unknown'), { revision: 1, updatedAt: sdk.serverTimestamp() }));
+});

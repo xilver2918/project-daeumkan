@@ -12,6 +12,17 @@ const deferred = () => { let resolve; const promise = new Promise((done) => { re
 // 변경 계약은 회원용 Facade와 메모리 대역으로 검사하고, 미리보기 권한은 별도로 검사한다.
 const workspace = () => new JobFacade(new MemoryJobRepository(demoRecords(today)), { preview: false });
 
+test('오래된 목록을 가진 두 Facade에서도 공유 저장소의 같은 URL 등록은 한 번만 허용한다', async () => {
+  const repository = new MemoryJobRepository();
+  const first = new JobFacade(repository), second = new JobFacade(repository);
+  await Promise.all([first.refresh(), second.refresh()]);
+  const value = { ...draft, sourceUrl: 'https://example.com/jobs/shared' };
+  const results = await Promise.allSettled([first.create('first', value), second.create('second', value)]);
+  assert.equal(results.filter((item) => item.status === 'fulfilled').length, 1);
+  assert.equal(results.find((item) => item.status === 'rejected').reason.code, 'daeumkan/duplicate');
+  assert.equal((await repository.load()).length, 1);
+});
+
 test('Subject는 두 구독자에게 통지하고 같은 객체 중복 등록을 막는다', () => {
   const subject = new WorkspaceSubject();
   const events = [];
