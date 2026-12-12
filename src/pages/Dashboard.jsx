@@ -1,6 +1,7 @@
 import React from 'react';
 import { daysUntil, shortDate } from '../domain/dates.js';
-import { dashboardSummary, deadlineLabel, STATUSES, visibleTasks } from '../domain/jobs.js';
+import { dashboardSummary, STATUSES, visibleTasks } from '../domain/jobs.js';
+import DeadlineCells from '../components/DeadlineCells.jsx';
 import { navigate } from '../hooks/useRoute.js';
 import { EmptyState, MemberLock, Panel, StatusBadge } from '../components/ui.jsx';
 import UpcomingSchedule from '../components/UpcomingSchedule.jsx';
@@ -25,7 +26,7 @@ export default function Dashboard({ jobs, tasks, events, today, onToggleTask, on
     </Panel>
     <UpcomingSchedule jobs={jobs} events={events} today={today} />
     <Panel title="최근 저장한 공고" className="recent-panel span-2" action={<button className="text-link" onClick={() => navigate('/jobs')}>내 공고 전체 보기</button>}>
-      {recent.length ? <div className="table-scroll"><table className="job-table job-table--compact"><thead><tr><th>기업 / 직무</th><th>접수 마감</th><th>지원 상태</th></tr></thead><tbody>{recent.map((job) => <tr key={job.id}><td><button className="company-link" onClick={() => navigate(`/jobs/${job.id}`)}>{job.company}</button><small>{job.title}</small></td><td>{deadlineLabel(job, today)}</td><td><StatusBadge status={job.status} /></td></tr>)}</tbody></table></div> : <EmptyState title="아직 담아둔 공고가 없어요" action={<button className="text-link" onClick={onAdd}>첫 공고 추가하기<MemberLock visible={preview} /></button>} />}
+      {recent.length ? <div className="table-scroll"><table className="job-table job-table--compact"><thead><tr><th>기업 / 직무</th><th>접수 마감</th><th>D-day</th><th>지원 상태</th></tr></thead><tbody>{recent.map((job) => <tr key={job.id}><td><button className="company-link" onClick={() => navigate(`/jobs/${job.id}`)}>{job.company}</button><small>{job.title}</small></td><DeadlineCells job={job} today={today} /><td><StatusBadge status={job.status} /></td></tr>)}</tbody></table></div> : <EmptyState title="아직 담아둔 공고가 없어요" action={<button className="text-link" onClick={onAdd}>첫 공고 추가하기<MemberLock visible={preview} /></button>} />}
     </Panel>
     <Panel title="지원 현황" className="stages-panel" subtitle={`저장한 공고 ${jobs.length}건의 현재 단계`}>
       {stageCounts.length ? <div className="stage-list">{stageCounts.map(({ label, count }) => <div className="stage-row" key={label}><div><span>{label}</span><strong>{String(count).padStart(2, '0')}</strong></div><div className="stage-track" role="img" aria-label={`${label} ${count}건, 전체 ${jobs.length}건 중 ${Math.round(count / jobs.length * 100)}%`}><span style={{ width: `${count / jobs.length * 100}%` }} /></div></div>)}</div> : <EmptyState title="첫 지원 기록을 기다리고 있어요" />}
