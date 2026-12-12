@@ -260,6 +260,7 @@ Windows PowerShell에서 자신의 SSH 접속 정보와 키 경로로 실행합�
 | [패턴 적용 근거](docs/pattern-evidence.md) | 패턴 9종의 실제 호출·전후 커밋·구조·검증·한계 |
 | [요구사항 진행표](docs/progress-tracker.md) | 기능·과제 조건별 현재 상태와 남은 확인 |
 | [구현 기록](docs/implementation-16.md) | 최근 책임 연쇄 개선과 종료 공고 규칙. 이전 차수의 기록은 docs에 보관 |
+| [권한 검증과 알려진 한계](docs/known-issues-and-access.md) | 비로그인·본인·다른 계정별 접근 권한 표와 근거 테스트, 해결하지 못한 오류·한계 |
 | [배포 기록](docs/deployment.md) | JCloud 구성·배포 방법·외부 확인 결과 |
 | [과제 기준 점검](docs/assessment.md) | 필수 조건과 제출 전 남은 작업 |
 | [화면 디자인 기준](docs/dashboard-design.md) | 초기 화면 구성과 디자인 방향 |
