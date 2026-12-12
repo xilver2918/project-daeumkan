@@ -1,9 +1,9 @@
 import { ApplicationProgress } from '../applicationState.js';
 import { appError } from '../errors.js';
 import { mergeGeneratedTasks, taskFields, TASK_LIMIT, validTaskId } from '../tasks.js';
-import { RecordChangeHandler } from './RecordChangeHandler.js';
+import { ActionChangeHandler } from './RecordChangeHandler.js';
 
-export class TaskChangeHandler extends RecordChangeHandler {
+export class TaskChangeHandler extends ActionChangeHandler {
   constructor() { super(['taskAutomation', 'task', 'taskAdd', 'taskEdit', 'taskRemove']); }
 
   apply({ record, action }) {

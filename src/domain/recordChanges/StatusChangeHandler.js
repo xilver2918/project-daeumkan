@@ -1,9 +1,9 @@
 import { ApplicationProgress } from '../applicationState.js';
 import { appError } from '../errors.js';
 import { mergeGeneratedTasks } from '../tasks.js';
-import { RecordChangeHandler } from './RecordChangeHandler.js';
+import { ActionChangeHandler } from './RecordChangeHandler.js';
 
-export class StatusChangeHandler extends RecordChangeHandler {
+export class StatusChangeHandler extends ActionChangeHandler {
   constructor() { super(['status']); }
 
   apply({ record, action, now }) {

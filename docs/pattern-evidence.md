@@ -246,6 +246,8 @@ classDiagram
 
 ## 9. Chain of Responsibility: 공고 변경 요청 분담
 
+> 2026-12-13 개선 (Issue #15): 요청 종류로 처리자 하나를 고르던 구조를 단계별 검사 연쇄로 바꿨다. 순서는 `RevisionCheckHandler` → `ClosedJobPolicyHandler`(종료 공고 규칙, State와 협력) → `RevisionStampHandler` → 정보·상태·할 일·일정 처리자다. 각 단계는 거절하거나 다음 단계로 넘긴다. `reviseRecord()`의 조건문은 모두 연쇄로 옮겼다. 테스트는 116개로 늘었다. 구조도·규칙·검증·한계는 [16차 기록](implementation-16.md)에 있다. 아래 문단은 14차 도입 당시의 기록이다.
+
 정보·상태·할 일·일정 변경이 추가되면서 reviseRecord의 조건 분기가 커져 책임 연쇄를 추가했다. RecordChangeHandler가 요청 유형을 보고 담당하면 처리하고 아니면 다음 처리자로 넘긴다. InfoChangeHandler → StatusChangeHandler → TaskChangeHandler → EventChangeHandler로 연결한다. 변경 요청은 기존 두 Repository에서 실제로 이 연쇄를 거친다.
 
 revision 검사는 연쇄 앞에, 무변경 판단·순번 갱신은 결과 뒤에 남겼다. State의 단계 정책, Command의 실행 취소, Repository의 원자 저장·개수 제한과 역할을 구분한다. 초기의 단순 입력 검사 체인 후보를 그대로 되살린 것이 아니라 실제 변경 처리의 책임을 나눈 것이다.

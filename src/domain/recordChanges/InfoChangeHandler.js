@@ -1,7 +1,7 @@
 import { jobFields } from '../recordFields.js';
-import { RecordChangeHandler } from './RecordChangeHandler.js';
+import { ActionChangeHandler } from './RecordChangeHandler.js';
 
-export class InfoChangeHandler extends RecordChangeHandler {
+export class InfoChangeHandler extends ActionChangeHandler {
   constructor() { super(['edit']); }
 
   apply({ record, action }) { return { ...record, ...jobFields(action.value) }; }

@@ -14,6 +14,7 @@ class ApplicationState {
   visibleTasks(tasks) { return tasks.filter((task) => !task.completed && !task.deleted && this.taskIsRelevant(task)); }
   taskIsRelevant(task) { return !task.templateKey || task.userEdited || this.taskTemplates().some((template) => template.key === task.templateKey); }
   taskTemplates() { return []; }
+  acceptsPlanChanges() { return true; }
 }
 
 export class InterestedState extends ApplicationState {
@@ -37,6 +38,7 @@ export class ClosedState extends ApplicationState {
   countsInProgress() { return false; }
   visibleTasks() { return []; }
   taskIsRelevant() { return false; }
+  acceptsPlanChanges() { return false; }
 }
 
 function stateFor(status) {
@@ -56,6 +58,7 @@ export class ApplicationProgress {
   visibleTasks(tasks) { return this.#state.visibleTasks(tasks); }
   taskTemplates() { return this.#state.taskTemplates(); }
   taskIsRelevant(task) { return this.#state.taskIsRelevant(task); }
+  acceptsPlanChanges() { return this.#state.acceptsPlanChanges(); }
 
   changeTo(status) {
     if (status === this.status) return false;
