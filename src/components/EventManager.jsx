@@ -2,15 +2,16 @@ import React, { useRef, useState } from 'react';
 import { createId } from '../domain/records.js';
 import { validateEvent, eventConflicts } from '../domain/events.js';
 import { errorMessage } from '../domain/errors.js';
-import { Button } from './ui.jsx';
+import { Button, MemberLock } from './ui.jsx';
 
-export default function EventManager({ job, events, allEvents, jobs, busy, onSave }) {
+export default function EventManager({ job, events, allEvents, jobs, busy, onSave, preview = false, onRequireAuth }) {
   const [editor, setEditor] = useState(null), [removal, setRemoval] = useState(null);
   const [errors, setErrors] = useState({}), [failure, setFailure] = useState('');
   const [saving, setSaving] = useState(false);
   const locked = useRef(false);
   const jobsById = new Map(jobs.map((item) => [item.id, item]));
   const begin = (event = null) => {
+    if (preview) return onRequireAuth();
     setEditor({ id: event?.id ?? createId(), editing: !!event, revision: job.revision,
       value: { title: event?.title ?? '', date: event?.date ?? '', time: event?.time ?? '', notes: event?.notes ?? '' } });
     setRemoval(null); setErrors({}); setFailure('');
@@ -21,6 +22,7 @@ export default function EventManager({ job, events, allEvents, jobs, busy, onSav
     setErrors((current) => ({ ...current, [name]: '' }));
   };
   const run = async (action, revision) => {
+    if (preview) return onRequireAuth();
     if (locked.current || busy) return;
     locked.current = true; setSaving(true); setFailure('');
     try { await onSave(action, revision); setEditor(null); setRemoval(null); }
@@ -37,15 +39,19 @@ export default function EventManager({ job, events, allEvents, jobs, busy, onSav
     ...(name === 'date' || name === 'time' ? { onInput: change } : {}),
     'aria-invalid': !!errors[name], 'aria-describedby': errors[name] ? `event-${name}-error` : undefined });
   const fieldError = (name) => errors[name] && <p id={`event-${name}-error`} className="field-error" role="alert">{errors[name]}</p>;
+  const askRemove = (event) => {
+    if (preview) return onRequireAuth();
+    setRemoval({ id: event.id, title: event.title, revision: job.revision }); setFailure('');
+  };
   const collisions = editor ? eventConflicts(editor.value, allEvents, jobs, { id: editor.editing ? editor.id : null, jobId: job.id }) : [];
   return <section className="detail-section event-manager" aria-label="전형 일정 관리">
-    <div className="task-heading"><h3>전형 일정 <span>{events.length}</span></h3><Button variant="text" type="button" onClick={() => begin()} disabled={busy || saving || !!editor}>+ 일정 추가</Button></div>
+    <div className="task-heading"><h3>전형 일정 <span>{events.length}</span></h3><Button variant="text" type="button" onClick={() => begin()} disabled={busy || saving || !!editor}>+ 일정 추가<MemberLock visible={preview} /></Button></div>
     <p className="event-help">날짜·시각은 한국 시간 기준이에요. 일정은 공고와 함께 보관해요.</p>
     {events.length ? <ul className="detail-list event-items">{[...events].sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)).map((event) => <li key={event.id}>
       <div className="event-content"><strong>{event.title}</strong><small>{event.date.replaceAll('-', '.')} · {event.time || '시간 미정'}</small>{event.notes && <p>{event.notes}</p>}
         {!!eventConflicts(event, allEvents, jobs, { id: event.id, jobId: job.id }).length && <small className="event-warning">같은 시작 시각의 다른 일정이 있어요.</small>}
       </div>
-      <div className="task-actions"><button type="button" onClick={() => begin(event)} disabled={busy || saving || !!editor} aria-label={`${event.title} 일정 수정`}>수정</button><button type="button" onClick={() => { setRemoval({ id: event.id, title: event.title, revision: job.revision }); setFailure(''); }} disabled={busy || saving || !!editor} aria-label={`${event.title} 일정 삭제`}>삭제</button></div>
+      <div className="task-actions"><button type="button" onClick={() => begin(event)} disabled={busy || saving || !!editor} aria-label={`${event.title} 일정 수정`}>수정<MemberLock visible={preview} /></button><button type="button" onClick={() => askRemove(event)} disabled={busy || saving || !!editor} aria-label={`${event.title} 일정 삭제`}>삭제<MemberLock visible={preview} /></button></div>
     </li>)}</ul> : <p className="muted">등록된 일정이 없어요. 면접·시험·발표 일정을 추가해보세요.</p>}
     {removal && <div className="task-removal" role="alert"><p>‘{removal.title}’ 일정을 삭제할까요?</p><div><Button variant="secondary" type="button" onClick={() => { setRemoval(null); setFailure(''); }} disabled={saving}>취소</Button><Button variant="danger" type="button" onClick={() => run({ type: 'eventRemove', id: removal.id }, removal.revision)} disabled={busy || saving}>{saving ? '반영 중…' : '일정 삭제'}</Button></div></div>}
     {editor && <form className="task-editor" onSubmit={submit} noValidate><fieldset disabled={busy || saving}><legend>{editor.editing ? '일정 수정' : '새 일정'}</legend>

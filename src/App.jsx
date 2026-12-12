@@ -9,6 +9,7 @@ import { FirebaseWorkspaceFactory, PreviewWorkspaceFactory } from './application
 import Layout from './components/Layout.jsx';
 import JobForm from './components/JobForm.jsx';
 import JobDetail from './components/JobDetail.jsx';
+import MemberPrompt from './components/MemberPrompt.jsx';
 import { Button, Toast } from './components/ui.jsx';
 import AuthPage from './pages/AuthPage.jsx';
 import Dashboard from './pages/Dashboard.jsx';
@@ -18,34 +19,40 @@ import SchedulePage from './pages/SchedulePage.jsx';
 export default function App() {
   const session = useFirebaseAuth();
   const [demo, setDemo] = useState(false);
+  const [authMode, setAuthMode] = useState('login');
+  const openAuth = (mode = 'login') => { setAuthMode(mode); setDemo(false); navigate('/dashboard'); };
   const workspace = useMemo(() => session.user && session.services ? new FirebaseWorkspaceFactory(session.services, session.user.uid).createWorkspace() : null, [session.user?.uid, session.services]);
   const previewWorkspace = useMemo(() => demo ? new PreviewWorkspaceFactory(todayKey()).createWorkspace() : null, [demo]);
   useEffect(() => { if (session.user) setDemo(false); }, [session.user?.uid]);
   if (session.user && workspace) return <Workspace key={session.user.uid} workspace={workspace} user={session.user} onExit={() => session.services.authSDK.signOut(session.services.auth)} />;
-  if (demo && previewWorkspace) return <Workspace key="demo" workspace={previewWorkspace} onExit={() => { setDemo(false); navigate('/dashboard'); }} />;
-  return <AuthPage session={session} onDemo={() => { navigate('/dashboard'); setDemo(true); }} />;
+  if (demo && previewWorkspace) return <Workspace key="demo" workspace={previewWorkspace} onExit={() => openAuth('login')} onRequestAuth={openAuth} />;
+  return <AuthPage session={session} initialMode={authMode} onDemo={() => { navigate('/dashboard'); setDemo(true); }} />;
 }
 
-function Workspace({ workspace, user = null, onExit }) {
+function Workspace({ workspace, user = null, onExit, onRequestAuth }) {
   const [today, setToday] = useState(() => todayKey());
   const data = useJobs(workspace);
   const [form, setForm] = useState(null);
   const [toast, setToast] = useState(null);
   const [exiting, setExiting] = useState(false);
+  const [memberPrompt, setMemberPrompt] = useState(false);
   const route = useRoute();
   const page = route.startsWith('/jobs') ? 'jobs' : route === '/schedule' ? 'schedule' : 'dashboard';
   const selectedId = route.startsWith('/jobs/') ? route.slice(6) : null;
   const selectedJob = data.jobs.find((job) => job.id === selectedId);
   const clearToast = useCallback(() => setToast(null), []);
   const preview = workspace.preview;
-  const blocked = data.busy || data.loading || exiting;
+  const blocked = data.busy || data.loading || exiting || memberPrompt;
+  const requireAuth = () => setMemberPrompt(true);
+  const allowChange = () => { if (!preview) return true; requireAuth(); return false; };
+  const openForm = (job = null) => { if (allowChange()) setForm({ job }); };
   useEffect(() => {
     const notificationObserver = { update(event) {
       if (event.type !== 'saved') return;
       const messages = {
-        create: preview ? '미리보기에 반영했어요. 새로고침하면 초기화됩니다.' : '공고를 저장했어요.',
-        edit: preview ? '미리보기에 반영했어요. 새로고침하면 초기화됩니다.' : '공고를 저장했어요.',
-        remove: preview ? '미리보기에서 공고를 삭제했어요.' : '공고와 연결된 기록을 삭제했어요.',
+        create: '공고를 저장했어요.',
+        edit: '공고를 저장했어요.',
+        remove: '공고와 연결된 기록을 삭제했어요.',
         status: `지원 상태를 변경했어요: ${event.record?.status}`,
         taskAdd: '할 일을 추가했어요.',
         taskEdit: '할 일을 수정했어요.',
@@ -75,8 +82,9 @@ function Workspace({ workspace, user = null, onExit }) {
     const record = editingId ? await data.update(editingId, { type: 'edit', value }, revision) : await data.create(newId, value);
     setForm(null); navigate(`/jobs/${record.id}`);
   };
-  const report = (failure) => setToast({ message: errorMessage(failure) });
+  const report = (failure) => failure?.code === 'daeumkan/auth-required' ? requireAuth() : setToast({ message: errorMessage(failure) });
   const runTaskCommand = async (command, undo = false) => {
+    if (!allowChange()) return;
     try {
       const record = undo ? await data.undoCommand(command) : await data.executeCommand(command);
       const completed = record.tasks.find((task) => task.id === command.taskId).completed;
@@ -85,14 +93,17 @@ function Workspace({ workspace, user = null, onExit }) {
     } catch (failure) { report(failure); }
   };
   const toggleTask = async (id, expected) => {
+    if (!allowChange()) return;
     try { await runTaskCommand(data.taskCommand(id, expected)); }
     catch (failure) { report(failure); }
   };
   const changeStatus = async (id, status) => {
+    if (!allowChange()) return;
     try { await data.update(id, { type: 'status', status, id: createId() }); }
     catch (failure) { report(failure); }
   };
   const deleteJob = async (id) => {
+    if (!allowChange()) return;
     try { await data.remove(id); navigate('/jobs'); }
     catch (failure) { report(failure); }
   };
@@ -103,17 +114,18 @@ function Workspace({ workspace, user = null, onExit }) {
     catch (failure) { report(failure); setExiting(false); }
   };
   const reload = () => { setForm(null); setToast(null); data.refresh(); };
-  return <><Layout page={page} today={today} jobCount={data.jobs.length} onAdd={() => setForm({ job: null })} preview={preview} user={user} onExit={exit} onRefresh={reload} busy={blocked} readError={!!data.error && !preview}>
+  return <><Layout page={page} today={today} jobCount={data.jobs.length} onAdd={() => openForm()} preview={preview} user={user} onExit={exit} onRefresh={reload} busy={blocked} readError={!!data.error && !preview}>
     {data.error && <div className="data-error" role="alert"><strong>{data.error}</strong>{!preview && <Button variant="secondary" onClick={reload} disabled={blocked}>새로 불러오기</Button>}</div>}
     {data.loading ? <div className="workspace-loading" role="status">나의 지원 기록을 불러오고 있어요…</div> : data.error && !data.jobs.length && !preview ? null : <fieldset className="workspace-controls" disabled={blocked || (!!data.error && !preview)} aria-busy={data.busy}>
-      {data.busy && <p className="save-status" role="status">{preview ? '변경 반영 중…' : '서버에 저장 중…'}</p>}
-      {page === 'dashboard' && <Dashboard {...data} today={today} onToggleTask={toggleTask} onAdd={() => setForm({ job: null })} />}
-      {page === 'jobs' && <JobsPage jobs={data.jobs} today={today} onAdd={() => setForm({ job: null })} />}
-      {page === 'schedule' && <SchedulePage jobs={data.jobs} events={data.events} today={today} />}
+      {data.busy && <p className="save-status" role="status">서버에 저장 중…</p>}
+      {page === 'dashboard' && <Dashboard {...data} today={today} onToggleTask={toggleTask} onAdd={() => openForm()} preview={preview} />}
+      {page === 'jobs' && <JobsPage jobs={data.jobs} today={today} onAdd={() => openForm()} preview={preview} />}
+      {page === 'schedule' && <SchedulePage jobs={data.jobs} events={data.events} today={today} preview={preview} />}
     </fieldset>}
   </Layout>
-    {selectedJob && !form && !data.loading && <JobDetail key={selectedJob.id} job={selectedJob} today={today} tasks={data.tasks.filter((task) => task.jobId === selectedJob.id)} events={data.events.filter((event) => event.jobId === selectedJob.id)} allEvents={data.events} jobs={data.jobs} onClose={() => navigate('/jobs')} onEdit={(job) => setForm({ job })} onDelete={deleteJob} onStatus={changeStatus} onToggleTask={toggleTask} onTaskSave={(action, revision) => data.update(selectedJob.id, action, revision)} onEventSave={(action, revision) => data.update(selectedJob.id, action, revision)} busy={blocked} preview={preview} />}
+    {selectedJob && !form && !data.loading && !memberPrompt && <JobDetail key={selectedJob.id} job={selectedJob} today={today} tasks={data.tasks.filter((task) => task.jobId === selectedJob.id)} events={data.events.filter((event) => event.jobId === selectedJob.id)} allEvents={data.events} jobs={data.jobs} onClose={() => navigate('/jobs')} onEdit={openForm} onDelete={deleteJob} onStatus={changeStatus} onToggleTask={toggleTask} onTaskSave={(action, revision) => data.update(selectedJob.id, action, revision)} onEventSave={(action, revision) => data.update(selectedJob.id, action, revision)} busy={blocked} preview={preview} onRequireAuth={requireAuth} />}
     {form && <JobForm job={form.job} jobs={data.jobs} onSave={saveJob} onClose={() => setForm(null)} />}
+    {memberPrompt && <MemberPrompt onClose={() => setMemberPrompt(false)} onAuth={onRequestAuth} />}
     <Toast message={toast?.message} action={toast?.action} onClose={clearToast} />
   </>;
 }

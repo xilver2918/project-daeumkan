@@ -4,9 +4,9 @@ import { shortDate } from '../domain/dates.js';
 import { errorMessage } from '../domain/errors.js';
 import { validateTask } from '../domain/tasks.js';
 import { ApplicationProgress } from '../domain/applicationState.js';
-import { Button } from './ui.jsx';
+import { Button, MemberLock } from './ui.jsx';
 
-export default function TaskManager({ job, tasks, busy, onSave, onToggleTask }) {
+export default function TaskManager({ job, tasks, busy, onSave, onToggleTask, preview = false, onRequireAuth }) {
   const [editor, setEditor] = useState(null);
   const [removal, setRemoval] = useState(null);
   const [errors, setErrors] = useState({});
@@ -15,6 +15,7 @@ export default function TaskManager({ job, tasks, busy, onSave, onToggleTask }) 
   const locked = useRef(false);
   const progress = new ApplicationProgress(job.status);
   const begin = (task = null) => {
+    if (preview) return onRequireAuth();
     setEditor({ id: task?.id ?? createId(), editing: !!task, revision: job.revision,
       value: { title: task?.title ?? '', dueDate: task?.dueDate ?? '', dueTime: task?.dueTime ?? '' } });
     setRemoval(null); setErrors({}); setFailure('');
@@ -25,6 +26,7 @@ export default function TaskManager({ job, tasks, busy, onSave, onToggleTask }) 
     setErrors((current) => ({ ...current, [name]: '', ...(name === 'dueDate' ? { dueTime: '' } : {}) }));
   };
   const run = async (action, revision) => {
+    if (preview) return onRequireAuth();
     if (locked.current || busy) return;
     locked.current = true; setSaving(true); setFailure('');
     try { await onSave(action, revision); setEditor(null); setRemoval(null); }
@@ -41,12 +43,16 @@ export default function TaskManager({ job, tasks, busy, onSave, onToggleTask }) 
     ...(name === 'dueDate' || name === 'dueTime' ? { onInput: change } : {}),
     'aria-invalid': !!errors[name], 'aria-describedby': errors[name] ? `task-${name}-error` : undefined });
   const fieldError = (name) => errors[name] && <p id={`task-${name}-error`} className="field-error" role="alert">{errors[name]}</p>;
+  const askRemove = (task) => {
+    if (preview) return onRequireAuth();
+    setRemoval({ id: task.id, title: task.title, revision: job.revision }); setFailure('');
+  };
   return <section className="detail-section task-manager" aria-label="준비할 일 관리">
-    <div className="task-heading"><h3>준비할 일 <span>{tasks.length}</span></h3><Button variant="text" type="button" onClick={() => begin()} disabled={busy || saving || !!editor}>+ 할 일 추가</Button></div>
-    <div className="task-option"><label><input type="checkbox" checked={job.taskAutomation ?? false} onChange={(event) => run({ type: 'taskAutomation', enabled: event.target.checked }, job.revision)} disabled={busy || saving || !!editor} />상태에 맞는 기본 할 일 자동 추가</label><p>켜면 현재 단계의 기본 항목을 추가해요. 끄면 이후 자동 추가를 멈추고 기존 항목은 보관해요.</p></div>
+    <div className="task-heading"><h3>준비할 일 <span>{tasks.length}</span></h3><Button variant="text" type="button" onClick={() => begin()} disabled={busy || saving || !!editor}>+ 할 일 추가<MemberLock visible={preview} /></Button></div>
+    <div className="task-option"><label><input type="checkbox" checked={job.taskAutomation ?? false} onChange={(event) => run({ type: 'taskAutomation', enabled: event.target.checked }, job.revision)} disabled={busy || saving || !!editor} />상태에 맞는 기본 할 일 자동 추가<MemberLock visible={preview} /></label><p>{preview ? '기본 할 일 자동 추가 설정은 로그인 후 변경할 수 있어요.' : '켜면 현재 단계의 기본 항목을 추가해요. 끄면 이후 자동 추가를 멈추고 기존 항목은 보관해요.'}</p></div>
     {tasks.length ? <ul className="detail-list task-items">{tasks.map((task) => <li key={task.id}>
-      <label className={`detail-task ${task.completed ? 'is-done' : ''}`}><input type="checkbox" checked={task.completed} onChange={() => onToggleTask(task.id)} disabled={busy || saving} aria-label={`${task.title} 완료`} /><span>{task.title}<small>{task.dueDate ? `${shortDate(task.dueDate)} ${task.dueTime}`.trim() : '기한 미정'} · {task.templateKey ? task.userEdited ? '자동 항목 · 직접 수정' : '자동 생성' : '직접 추가'}{!progress.taskIsRelevant(task) && ' · 현재 단계 안내에서 제외'}</small></span></label>
-      <div className="task-actions"><button type="button" onClick={() => begin(task)} disabled={busy || saving || !!editor} aria-label={`${task.title} 수정`}>수정</button><button type="button" onClick={() => { setRemoval({ id: task.id, title: task.title, revision: job.revision }); setFailure(''); }} disabled={busy || saving || !!editor} aria-label={`${task.title} 삭제`}>삭제</button></div>
+      <label className={`detail-task ${task.completed ? 'is-done' : ''}`}><input type="checkbox" checked={task.completed} onChange={() => onToggleTask(task.id)} disabled={busy || saving} aria-label={`${task.title} 완료`} /><span>{task.title}<MemberLock visible={preview} /><small>{task.dueDate ? `${shortDate(task.dueDate)} ${task.dueTime}`.trim() : '기한 미정'} · {task.templateKey ? task.userEdited ? '자동 항목 · 직접 수정' : '자동 생성' : '직접 추가'}{!progress.taskIsRelevant(task) && ' · 현재 단계 안내에서 제외'}</small></span></label>
+      <div className="task-actions"><button type="button" onClick={() => begin(task)} disabled={busy || saving || !!editor} aria-label={`${task.title} 수정`}>수정<MemberLock visible={preview} /></button><button type="button" onClick={() => askRemove(task)} disabled={busy || saving || !!editor} aria-label={`${task.title} 삭제`}>삭제<MemberLock visible={preview} /></button></div>
     </li>)}</ul> : <p className="muted">등록된 할 일이 없어요. 필요한 일을 직접 추가해보세요.</p>}
     {removal && <div className="task-removal" role="alert"><p>‘{removal.title}’ 항목을 삭제할까요?</p><div><Button variant="secondary" type="button" onClick={() => { setRemoval(null); setFailure(''); }} disabled={saving}>취소</Button><Button variant="danger" type="button" onClick={() => run({ type: 'taskRemove', id: removal.id }, removal.revision)} disabled={busy || saving}>{saving ? '반영 중…' : '할 일 삭제'}</Button></div></div>}
     {editor && <form className="task-editor" onSubmit={submit} noValidate>

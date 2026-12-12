@@ -4,6 +4,10 @@ export function Button({ variant = 'primary', className = '', ...props }) {
   return <button className={`button button--${variant} ${className}`} {...props} />;
 }
 
+export function MemberLock({ visible }) {
+  return visible ? <span className="member-lock" aria-hidden="true" title="회원 전용 기능">🔒</span> : null;
+}
+
 export function Panel({ title, action, children, className = '', subtitle }) {
   return <section className={`panel ${className}`}>
     <header className="panel__header"><h2>{title}</h2>{action}</header>

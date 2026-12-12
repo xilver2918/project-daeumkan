@@ -2,8 +2,8 @@ import React, { useRef, useState } from 'react';
 import { errorMessage } from '../domain/errors.js';
 import { Button } from '../components/ui.jsx';
 
-export default function AuthPage({ session, onDemo }) {
-  const [mode, setMode] = useState('login');
+export default function AuthPage({ session, onDemo, initialMode = 'login' }) {
+  const [mode, setMode] = useState(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -34,7 +34,7 @@ export default function AuthPage({ session, onDemo }) {
       {session.loading && <p className="connection-note" role="status">로그인 상태를 확인하고 있어요…</p>}
       {session.error && <div className="connection-note" role="alert"><strong>로그인 서비스에 연결하지 못했어요</strong><p>인터넷 연결과 프로젝트 설정을 확인해주세요.</p><Button variant="secondary" onClick={session.retry}>다시 연결</Button></div>}
       <form onSubmit={submit} className="auth-form"><fieldset disabled={!ready || busy}><label htmlFor="auth-email">이메일</label><input id="auth-email" type="email" required autoComplete="username" placeholder="name@example.com" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} /><label htmlFor="auth-password">비밀번호</label><input id="auth-password" type="password" required autoComplete={signup ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={signup ? '8자 이상 입력해주세요' : '비밀번호를 입력해주세요'} />{signup && <><label htmlFor="auth-confirm">비밀번호 확인</label><input id="auth-confirm" type="password" required autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /></>}{error && <p className="field-error" role="alert">{error}</p>}<Button type="submit">{busy ? '처리 중…' : signup ? '회원가입' : '로그인'}</Button></fieldset></form>
-      <div className="auth-demo"><span>다음칸이 처음이라면</span><button type="button" onClick={onDemo} disabled={busy}>미리보기로 둘러보기 <span aria-hidden="true">↗</span></button><small>가상 공고로 체험하며 변경 내용은 저장되지 않아요.</small></div>
+      <div className="auth-demo"><span>다음칸이 처음이라면</span><button type="button" onClick={onDemo} disabled={busy}>미리보기로 둘러보기 <span aria-hidden="true">↗</span></button><small>예시 공고와 일정을 둘러보세요. 저장과 변경은 로그인 후 이용할 수 있어요.</small></div>
     </div></section>
   </main>;
 }
