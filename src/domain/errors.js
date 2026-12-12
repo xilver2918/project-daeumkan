@@ -8,6 +8,7 @@ export function errorMessage(error) {
     'auth/user-not-found': '이메일과 비밀번호를 확인해주세요.',
     'auth/wrong-password': '이메일과 비밀번호를 확인해주세요.',
     'auth/invalid-email': '올바른 이메일 주소를 입력해주세요.',
+    'auth/missing-email': '가입한 이메일을 입력해주세요.',
     'auth/email-already-in-use': '이미 가입된 이메일입니다. 로그인을 선택해주세요.',
     'auth/weak-password': '비밀번호가 보안 기준에 맞지 않아요. 8자 이상으로 입력해주세요.',
     'auth/password-does-not-meet-requirements': '프로젝트의 비밀번호 보안 기준을 충족하지 못했어요.',

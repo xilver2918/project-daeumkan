@@ -532,6 +532,9 @@ textarea { resize: vertical; min-height: 90px; line-height: 1.7; }
 .auth-demo > span { font-size: 11px; color: var(--muted); }
 .auth-demo button { padding: 4px; border: 0; background: transparent; color: var(--brand); font-weight: 650; font-size: 13px; }
 .auth-demo small { font-size: 10px; color: var(--muted); }
+.auth-link { align-self: center; padding: 4px; border: 0; background: transparent; color: var(--muted); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.auth-link:hover { color: var(--brand); }
+.auth-notice { padding: 12px 14px; background: var(--mint); color: var(--forest); border: 1px solid #d9e7d9; border-radius: 8px; font-size: 12px; line-height: 1.7; }
 @media (max-width: 900px) {
   .auth-shell { grid-template-columns: 1fr; }
   .auth-story { padding: 32px 28px; gap: 36px; }
