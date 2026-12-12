@@ -13,14 +13,14 @@
 | 항목 | 현재 상태 | 저장소 근거 | 완료로 바꾸기 위한 확인 |
 |---|---|---|---|
 | React 또는 Vue, JS 또는 TS 사용 | React + JavaScript, 로컬·원격 CI 테스트·빌드 통과 | package.json, src/main.jsx, docs/implementation-07.md | 최종 제출 커밋의 CI 상태 확인 |
-| 회원가입·로그인·로그아웃 | 실제 두 계정 가입·실패/성공·로그아웃 확인 | `src/pages/AuthPage.jsx`, `docs/implementation-04.md` | JCloud 배포 환경에서 재확인 |
+| 회원가입·로그인·로그아웃 | 개발 환경의 두 계정 가입·실패/성공, JCloud 회원 로그인·명시적 로그아웃·재로그인 확인 | `src/pages/AuthPage.jsx`, `docs/implementation-04.md`, `docs/implementation-15.md` | 최종 제출 버전 유지 |
 | Firebase 사용자별 CRUD | 실제 등록·조회·수정·삭제·상태 이력·새로고침·재로그인 유지 확인 | `src/services/jobRepository.js`, `docs/implementation-04.md` | 네트워크 저장 실패 추가 검증 |
 | 비로그인·타 사용자 접근 거절 | 기존 실제 서버의 읽기·생성·수정 거절, 새 Rules의 삭제·저장 순번 접근 포함 에뮬레이터 20개 통과 | `firestore.rules`, `tests/firestore/security.test.js`, `docs/implementation-05.md` | 실제 서버 비소유자 삭제 거절과 추가 회귀 확인 |
 | 서비스 규칙과 오류·빈 상태 처리 | 기본 화면·도메인 규칙 구현, 일부 단위 테스트 통과 | `src/domain`, `src/hooks/useJobs.js`, `src/components` | 실제 서버 실패·충돌·계정 변경을 포함한 통합 검증 |
 | 서로 다른 디자인 패턴 8종 이상 | 9종 실제 기능 연결·단위 검증·근거 기록 | `docs/pattern-evidence.md`, `src/application`, `src/services`, `src/domain` | 최종 기능 통합 후 회귀 검증과 제출 보고서 반영 |
 | 핵심 규칙 자동화 테스트 | 로컬 단위·저장 대역 111개, Rules 20개 통과. 원격 두 CI 작업도 성공 | `tests/*.test.js`, `tests/firestore/security.test.js`, `docs/implementation-07.md` | 실제 서버의 남은 회귀 확인 |
 | GitHub Actions 빌드·테스트 | eff3f11에서 테스트·빌드와 Rules 두 작업 성공 | [CI #8](https://github.com/xilver2918/project-daeumkan/actions/runs/48997112377), docs/implementation-07.md | 최종 제출 커밋에서도 성공 확인 |
-| JCloud 배포 | 정적 배포·외부 로그인 화면·미리보기·버전 확인 | http://s.jedutools.io:22252/, docs/deployment.md | 배포 주소에서 회원 로그인·저장·재로그인 회귀 |
+| JCloud 배포 | 외부 화면·버전, 회원 공고·일정 CRUD·상태·할 일·새로고침·재로그인 유지 확인 | http://s.jedutools.io:22252/, docs/deployment.md, docs/implementation-15.md | 실제 저장 실패·추가 삭제 권한 검증 |
 | Git 저장소·README·소스 | 로컬 커밋과 문서 있음 | Git 이력, `README.md` | 원격 반영과 제출 기준 전체 SHA 확인 |
 | 최종 보고서 PDF | Markdown 초안 작성 | `docs/report-draft.md` | 실제 결과·그림·캡처 보완, PDF 작성·확인 |
 | 1~3분 시연 영상 | 미제작 | 없음 | 배포된 서비스로 핵심 동작 촬영 |
@@ -70,6 +70,8 @@
 변경 요청을 네 처리자에게 넘기는 책임 연쇄를 추가해 패턴 9종, 단위/대역 111개와 빌드를 확인했다. 사용자 요청에 따라 main 단일 브랜치에서 기능별 커밋을 유지한다. [14차 기록](implementation-14.md)에 구조 변경을 정리했다. JCloud 설정은 [배포 기록](deployment.md)에 준비했으며 사용자 PC에서 배포를 실행했고 외부 22252에서 화면과 배포 SHA를 확인했다. 실제 회원 회귀는 남아 있다.
 
 ## 앞으로 남길 증거
+
+2026-12-13 배포 주소에서 회원 공고 등록·수정·삭제, 면접 상태·이력과 기본 할 일·완료/되돌리기, 일정 등록·수정·삭제와 개수 10→11→10을 확인했다. 새로고침과 명시적 로그아웃·같은 계정 재로그인 후 수정 메모·상태·이력·완료 여부가 유지됐다. 확인용 공고를 삭제하고 새로고침해 기존 공고 10개만 남겼다. 필수값·중복 링크·미저장 이탈 보호와 패턴 9종의 실제 호출 대조는 [15차 기록](implementation-15.md)에 있다. 이전 문단의 배포 회원 미확인은 당시 상태이며 현재 정상 흐름은 확인됐다. 실제 네트워크 실패와 추가 삭제 권한 검증은 남아 있다.
 
 | 증거 | 기록할 내용 |
 |---|---|

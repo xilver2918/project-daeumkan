@@ -220,9 +220,9 @@ npm run test:rules
 | 실제 Firebase | 회원가입·로그인·사용자별 CRUD·상태 이력·재로그인 유지·접근 거절·동시 수정 충돌. [기본 검증](docs/implementation-04.md), [할 일](docs/implementation-05.md), [일정](docs/implementation-06.md) |
 | 화면·오류 처리 | 미리보기 변경 차단, 미저장 입력의 이탈 확인, 비정상 문서 분리와 동시 링크 중복 방지. [권한 안내](docs/implementation-10.md), [후속 개선](docs/implementation-11.md) |
 | 원격 CI | eff3f11의 테스트·빌드 및 Rules 두 작업 성공. [실행 결과](https://github.com/xilver2918/project-daeumkan/actions/runs/48997112377) |
-| JCloud | 외부 화면·배포 SHA, 회원 공고 등록·수정·상태·할 일, 일정 등록·수정·삭제, 새로고침 유지와 입력 보호 확인. [배포 기록](docs/deployment.md), [회원 확인](docs/implementation-15.md) |
+| JCloud | 외부 화면·배포 SHA, 회원 공고 등록·수정·삭제·상태·할 일, 일정 등록·수정·삭제, 새로고침·재로그인 유지와 입력 보호 확인. [배포 기록](docs/deployment.md), [회원 확인](docs/implementation-15.md) |
 
-배포 주소의 회원 저장과 새로고침 유지는 확인했습니다. 명시적 로그아웃·재로그인 후 유지, 확인용 공고 삭제, 네트워크 저장 실패와 필요한 권한 회귀는 남아 있습니다. 최종 보고서 PDF·시연 영상은 별도로 마무리합니다.
+배포 주소에서 회원의 정상 저장·수정·삭제와 명시적 로그아웃·재로그인 후 유지를 확인했습니다. 확인용 공고를 정리한 뒤 기존 시연 공고 10개만 남는 것도 확인했습니다. 실제 네트워크 저장 실패와 필요한 추가 삭제 권한 검증은 남아 있습니다. 최종 보고서 PDF·시연 영상은 별도로 마무리합니다.
 
 ## GitHub Actions
 
