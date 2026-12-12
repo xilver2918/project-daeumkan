@@ -1,4 +1,4 @@
-import { addDays, validDate, weekDates } from './dates.js';
+import { addDays, daysUntil, validDate, weekDates } from './dates.js';
 import { CLOSED_STATUSES } from './applicationState.js';
 
 function activeEvents(events, jobs) {
@@ -6,9 +6,9 @@ function activeEvents(events, jobs) {
   return events.filter((event) => activeIds.has(event.jobId) && validDate(event.date));
 }
 
-export function selectScheduleEvents(events, jobs, today, selectedDate = null) {
+export function selectScheduleEvents(events, jobs, today, selectedDate = null, month = null) {
   return activeEvents(events, jobs)
-    .filter((event) => selectedDate ? event.date === selectedDate : event.date >= today)
+    .filter((event) => (!month || event.date.startsWith(`${month}-`)) && (selectedDate ? event.date === selectedDate : event.date >= today))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.time || '99:99').localeCompare(b.time || '99:99'));
 }
 
@@ -18,8 +18,21 @@ export function scheduleDateCounts(events, jobs) {
   return counts;
 }
 
-export function calendarWindow(anchor, weeks = 1) {
-  if (weeks !== 1 && weeks !== 4) throw new RangeError('달력은 1주 또는 4주로 표시합니다.');
-  const monday = weekDates(anchor)[0];
-  return Array.from({ length: weeks * 7 }, (_, index) => addDays(monday, index));
+export function shiftCalendarMonth(anchor, offset) {
+  if (!validDate(anchor) || !Number.isInteger(offset)) throw new RangeError('올바른 날짜와 월 이동 값을 입력해주세요.');
+  const serial = Number(anchor.slice(0, 4)) * 12 + Number(anchor.slice(5, 7)) - 1 + offset;
+  const year = Math.floor(serial / 12), month = serial - year * 12 + 1;
+  if (year < 1 || year > 9999) throw new RangeError('표시 가능한 연도를 벗어났어요.');
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-01`;
+}
+
+export function calendarMonthDates(anchor) {
+  const first = shiftCalendarMonth(anchor, 0);
+  const last = addDays(shiftCalendarMonth(first, 1), -1);
+  const monday = weekDates(first)[0];
+  const cells = Math.ceil((daysUntil(last, monday) + 1) / 7) * 7;
+  return Array.from({ length: cells }, (_, index) => {
+    const date = addDays(monday, index);
+    return date.slice(0, 7) === first.slice(0, 7) ? date : null;
+  });
 }
