@@ -18,8 +18,8 @@
 | 비로그인·타 사용자 접근 거절 | 기존 실제 서버의 읽기·생성·수정 거절, 새 Rules의 삭제 포함 에뮬레이터 10개 통과 | `firestore.rules`, `tests/firestore/security.test.js`, `docs/implementation-05.md` | 실제 서버 비소유자 삭제 거절과 추가 회귀 확인 |
 | 서비스 규칙과 오류·빈 상태 처리 | 기본 화면·도메인 규칙 구현, 일부 단위 테스트 통과 | `src/domain`, `src/hooks/useJobs.js`, `src/components` | 실제 서버 실패·충돌·계정 변경을 포함한 통합 검증 |
 | 서로 다른 디자인 패턴 8종 | 8종 실제 기능 연결·단위 검증·근거 기록 | `docs/pattern-evidence.md`, `src/application`, `src/services`, `src/domain` | 최종 기능 통합 후 회귀 검증과 제출 보고서 반영 |
-| 핵심 규칙 자동화 테스트 | 단위·저장 대역 72개, 별도 실제 Rules 에뮬레이터 10개 통과 | `tests/*.test.js`, `tests/firestore/security.test.js`, `docs/implementation-05.md` | 추가 기능·실제 서버 회귀 검증 |
-| GitHub Actions 빌드·테스트 | 미구현 | 워크플로 파일 없음 | 잠금 파일 기반 설치·테스트·빌드와 실제 실행 성공 링크 |
+| 핵심 규칙 자동화 테스트 | 단위·저장 대역 72개, 별도 실제 Rules 에뮬레이터 10개 통과 | `tests/*.test.js`, `tests/firestore/security.test.js`, `docs/implementation-05.md` | 추가 기능·실제 서버 회귀와 원격 CI 실행 검증 |
+| GitHub Actions 빌드·테스트 | 워크플로·앱 잠금 파일 추가, 새 설치/테스트/빌드·Rules·문법 로컬 확인 | .github/workflows/ci.yml, docs/implementation-07.md | 푸시 후 두 작업 성공과 실행 SHA·링크 확인 |
 | JCloud 배포 | 미진행 | 배포 주소 없음 | 외부 주소에서 화면·Firebase 연결 확인 |
 | Git 저장소·README·소스 | 로컬 커밋과 문서 있음 | Git 이력, `README.md` | 원격 반영과 제출 기준 전체 SHA 확인 |
 | 최종 보고서 PDF | Markdown 초안 작성 | `docs/report-draft.md` | 실제 결과·그림·캡처 보완, PDF 작성·확인 |
@@ -52,6 +52,8 @@
 6. 완료: 패턴 8종의 참여 요소·실제 호출·전후 커밋·테스트·한계를 기록했다.
 7. 할 일 생성·사용자 관리 구현을 마쳤고 최신 규칙 게시와 실제 서버 저장·재로그인 유지도 확인했다. 본문 입력 보조·사용자 일정 관리도 완료했다. 다음은 CI와 배포 환경을 포함한 최종 검증이다.
 8. CI, JCloud 배포, 최종 보고서·영상 순으로 마무리한다.
+
+2026-12-12에 CI 설정을 추가했고 루트 잠금 파일의 하위 의존성 누락을 새 설치 검사에서 발견·수정했다. 새 설치에서 단위/대역 72개와 빌드가 통과했고, 같은 Rules 테스트 잠금 파일의 새 도구 설치 후 에뮬레이터 10개도 재실행해 통과했다. actionlint 검사도 통과했다. 원격 Actions 성공과 JCloud 배포는 아직 확인 전이다. 자세한 환경과 실행 범위는 [7차 기록](implementation-07.md)을 따른다.
 
 ## 앞으로 남길 증거
 

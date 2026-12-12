@@ -56,7 +56,7 @@ Firebase를 연결할 때는 `.env.example`을 `.env.local`로 복사하고 웹 
 Node.js 22.12 이상에서 저장소 폴더를 연 뒤 실행합니다.
 
 ```powershell
-npm install
+npm ci
 npm run dev
 ```
 
@@ -100,14 +100,19 @@ npm run preview:file
 
 적용한 8종은 Singleton, Factory Method, Adapter, Facade, Observer, Command, Strategy, State입니다. 현재 기능의 생성·저장·구독·되돌리기·정렬·상태 정책에 연결했습니다. 단순 파일 분리나 React의 자동 화면 갱신을 별도 패턴으로 계산하지 않습니다.
 
+### CI
+
+[GitHub Actions 설정](.github/workflows/ci.yml)을 추가했습니다. push·PR·수동 실행 시 Node.js 24에서 잠금 파일로 설치하고, 테스트 72개와 빌드를 검사합니다. 별도 작업에서 Java 21과 Firestore 에뮬레이터로 Rules 검사 10개를 실행합니다. Firebase 자격 증명은 필요하지 않습니다. 로컬 새 설치·테스트·빌드와 Rules 재검증·워크플로 문법 검사를 통과했으며, 원격 Actions 실행 성공은 푸시 후 확인해야 합니다. [CI 검증 기록](docs/implementation-07.md)에 재현 방법과 결과를 정리했습니다.
+
 ### 다음 단계
 
 GitHub Actions 빌드·테스트 → JCloud 배포와 외부 접속 회귀 검증 → 최종 보고서 PDF·1~3분 영상 순으로 마무리합니다. 기능 범위는 현재 구현까지로 잡습니다.
 
-패턴 8종 적용과 제출 준비 완료는 구분합니다. Actions 성공 기록·JCloud 배포·최종 PDF·영상은 남아 있습니다. URL 자동 크롤링·별도 Node API는 현재 범위에서 제외합니다. 본문 입력 보조는 명확한 라벨 항목만 읽고, 자동 할 일은 지원 단계에 따른 기본 체크리스트입니다.
+패턴 8종 적용과 제출 준비 완료는 구분합니다. CI 설정은 추가했고, 원격 Actions 성공 기록·JCloud 배포·최종 PDF·영상은 남아 있습니다. URL 자동 크롤링·별도 Node API는 현재 범위에서 제외합니다. 본문 입력 보조는 명확한 라벨 항목만 읽고, 자동 할 일은 지원 단계에 따른 기본 체크리스트입니다.
 
 ### 문서
 
+- [CI 구성·새 설치·규칙 재검증](docs/implementation-07.md)
 - [과제 평가 기준과 남은 작업](docs/assessment.md)
 - [공고 본문 입력 보조·전형 일정 관리](docs/implementation-06.md)
 - [준비할 일 생성·직접 관리·보존 규칙](docs/implementation-05.md)
