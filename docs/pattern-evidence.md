@@ -6,7 +6,7 @@
 
 수업자료 검토 후 현재 기능에서 확인할 수 있는 8종을 선택했다. 기존 후보의 Builder·Chain of Responsibility는 충분한 역할이 없어 제외하고, 실제 두 저장 모드의 생성과 Firebase 공통 자원 관리에 Factory Method·Singleton을 적용했다. 자세한 책임·수명·저장 계약은 [구조 설계](pattern-architecture.md)에 있다. Firestore 문서 형식·저장 경로·Security Rules는 이번 리팩터링에서 바꾸지 않았다.
 
-미리보기의 현재 정책은 조회 전용이며 변경 요청은 공통 Facade에서 거절한다. 아래 미리보기 등록·완료·되돌리기는 구조 도입 당시의 검증이다. 회원 경로의 패턴은 유지하며 변경 차단과 회원 모드 회귀 근거는 [10차 기록](implementation-10.md)을 따른다. 최신 단위/저장 대역 테스트는 90개다. 편집 충돌과 저장·조회 복구의 후속 검증은 [11차 기록](implementation-11.md)에 있다.
+미리보기의 현재 정책은 조회 전용이며 변경 요청은 공통 Facade에서 거절한다. 아래 미리보기 등록·완료·되돌리기는 구조 도입 당시의 검증이다. 회원 경로의 패턴은 유지하며 변경 차단과 회원 모드 회귀 근거는 [10차 기록](implementation-10.md)을 따른다. 최신 단위/저장 대역 테스트는 93개다. 일정 화면 재구성은 [12차 기록](implementation-12.md)을 따른다. 편집 충돌과 저장·조회 복구의 후속 검증은 [11차 기록](implementation-11.md)에 있다.
 
 ## 1. Singleton: Firebase 연결 관리
 
