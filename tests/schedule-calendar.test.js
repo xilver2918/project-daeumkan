@@ -1,10 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calendarMonthDates, shiftCalendarMonth, scheduleDateCounts, selectScheduleEvents, scheduleDayCountdown } from '../src/domain/scheduleCalendar.js';
+import { calendarMonthDates, shiftCalendarMonth, scheduleDateCounts, selectScheduleEvents, scheduleDayCountdown, selectUpcomingScheduleEvents } from '../src/domain/scheduleCalendar.js';
 import { addDays } from '../src/domain/dates.js';
 
 const jobs = [{ id: 'a', status: '관심' }, { id: 'b', status: '면접' }, { id: 'closed', status: '불합격' }];
 const event = (id, jobId, date, time = '') => ({ id, jobId, date, time, title: id });
+
+test('가까운 일정은 오늘부터 D-10까지 포함하고 과거·D-11 이후를 제외한다', () => {
+  const events = [event('past', 'a', '2026-12-11'), event('today', 'a', '2026-12-12'), event('limit', 'b', '2026-12-22'), event('later', 'a', '2026-12-23')];
+  const before = structuredClone(events);
+  assert.deepEqual(selectUpcomingScheduleEvents(events, jobs, '2026-12-12').map((item) => item.id), ['today', 'limit']);
+  assert.deepEqual(events, before);
+});
+
+test('가까운 일정의 10일 범위는 표시 월·선택 날짜와 독립적이며 연도 경계를 넘는다', () => {
+  const events = [event('dec', 'a', '2026-12-31'), event('jan', 'b', '2027-01-07'), event('outside', 'a', '2027-01-08'), event('selected', 'a', '2027-02-01')];
+  assert.deepEqual(selectScheduleEvents(events, jobs, '2026-12-28', '2027-02-01').map((item) => item.id), ['selected']);
+  assert.deepEqual(selectUpcomingScheduleEvents(events, jobs, '2026-12-28').map((item) => item.id), ['dec', 'jan']);
+  assert.deepEqual(selectUpcomingScheduleEvents(events, jobs, '2027-01-08').map((item) => item.id), ['outside']);
+});
+
+test('가까운 일정도 유효한 진행 공고만 포함하고 날짜·시각순으로 시간 미정은 뒤에 둔다', () => {
+  const events = [event('unknown', 'a', '2026-12-13'), event('late', 'a', '2026-12-13', '15:00'), event('early', 'b', '2026-12-13', '09:00'), event('closed', 'closed', '2026-12-13'), event('missing', 'missing', '2026-12-13'), event('invalid', 'a', '2026-02-30')];
+  assert.deepEqual(selectUpcomingScheduleEvents(events, jobs, '2026-12-12').map((item) => item.id), ['early', 'late', 'unknown']);
+});
 
 test('날짜 선택은 과거·오늘의 해당 일정만 조회하고 선택 해제는 다가오는 일정으로 돌아간다', () => {
   const events = [event('past', 'a', '2026-12-11'), event('today', 'b', '2026-12-12'), event('future', 'a', '2026-12-13')];

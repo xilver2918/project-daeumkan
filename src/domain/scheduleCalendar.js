@@ -18,6 +18,13 @@ export function scheduleDateCounts(events, jobs) {
   return counts;
 }
 
+export const UPCOMING_SCHEDULE_DAYS = 10;
+
+export function selectUpcomingScheduleEvents(events, jobs, today) {
+  const end = addDays(today, UPCOMING_SCHEDULE_DAYS);
+  return selectScheduleEvents(events, jobs, today).filter((event) => event.date <= end);
+}
+
 export function shiftCalendarMonth(anchor, offset) {
   if (!validDate(anchor) || !Number.isInteger(offset)) throw new RangeError('올바른 날짜와 월 이동 값을 입력해주세요.');
   const serial = Number(anchor.slice(0, 4)) * 12 + Number(anchor.slice(5, 7)) - 1 + offset;
