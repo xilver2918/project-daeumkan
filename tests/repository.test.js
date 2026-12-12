@@ -38,6 +38,28 @@ function fixture(initial = {}) {
 
 const stored = () => newRecord(draft, 'account-a', now);
 
+test('Adapter는 일정 CRUD를 재조회하고 오래된 수정은 거절하며 공고·할 일을 보존한다', async () => {
+  const { repository, documents } = fixture();
+  const created = await repository.create('job-1', { ...draft, taskAutomation: true });
+  const value = { title: '1차 면접', date: '2026-12-13', time: '14:00', notes: '접속 확인' };
+  await repository.update('job-1', created.revision, { type: 'eventAdd', id: 'event-1', value });
+  let [loaded] = await repository.load();
+  assert.deepEqual(loaded.events, [{ id: 'event-1', ...value }]);
+  const edited = await repository.update('job-1', loaded.revision, { type: 'eventEdit', id: 'event-1', value: { ...value, time: '15:00' } });
+  await assert.rejects(repository.update('job-1', loaded.revision, { type: 'eventRemove', id: 'event-1' }), { code: 'daeumkan/conflict' });
+  [loaded] = await repository.load();
+  assert.equal(loaded.events[0].time, '15:00');
+  assert.deepEqual(loaded.tasks, created.tasks);
+  assert.deepEqual(loaded.history, created.history);
+  assert.equal(loaded.title, created.title);
+  await repository.update('job-1', edited.revision, { type: 'eventRemove', id: 'event-1' });
+  [loaded] = await repository.load();
+  assert.deepEqual(loaded.events, []);
+  assert.deepEqual(loaded.tasks, created.tasks);
+  assert.equal(documents.size, 1);
+  assert.equal(loaded.revision, 3);
+});
+
 test('Adapter는 SDK Snapshot과 Timestamp를 앱의 공고 기록으로 변환한다', () => {
   const repository = new FirestoreJobRepositoryAdapter({ auth: {}, db: {}, storeSDK: {} }, 'account-a');
   const timestamp = { toDate: () => new Date(now) };

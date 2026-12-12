@@ -51,6 +51,9 @@ function Workspace({ workspace, user = null, onExit }) {
         taskEdit: '할 일을 수정했어요.',
         taskRemove: '할 일을 삭제했어요.',
         taskAutomation: event.record?.taskAutomation ? '상태에 맞는 기본 할 일을 추가해요.' : '기본 할 일의 자동 추가를 멈췄어요.',
+        eventAdd: '일정을 추가했어요.',
+        eventEdit: '일정을 수정했어요.',
+        eventRemove: '일정을 삭제했어요.',
       };
       if (messages[event.operation]) setToast({ message: messages[event.operation] });
     } };
@@ -109,7 +112,7 @@ function Workspace({ workspace, user = null, onExit }) {
       {page === 'schedule' && <SchedulePage jobs={data.jobs} events={data.events} today={today} />}
     </fieldset>}
   </Layout>
-    {selectedJob && !form && !data.loading && <JobDetail key={selectedJob.id} job={selectedJob} today={today} tasks={data.tasks.filter((task) => task.jobId === selectedJob.id)} events={data.events.filter((event) => event.jobId === selectedJob.id)} onClose={() => navigate('/jobs')} onEdit={(job) => setForm({ job })} onDelete={deleteJob} onStatus={changeStatus} onToggleTask={toggleTask} onTaskSave={(action, revision) => data.update(selectedJob.id, action, revision)} busy={blocked} preview={preview} />}
+    {selectedJob && !form && !data.loading && <JobDetail key={selectedJob.id} job={selectedJob} today={today} tasks={data.tasks.filter((task) => task.jobId === selectedJob.id)} events={data.events.filter((event) => event.jobId === selectedJob.id)} allEvents={data.events} jobs={data.jobs} onClose={() => navigate('/jobs')} onEdit={(job) => setForm({ job })} onDelete={deleteJob} onStatus={changeStatus} onToggleTask={toggleTask} onTaskSave={(action, revision) => data.update(selectedJob.id, action, revision)} onEventSave={(action, revision) => data.update(selectedJob.id, action, revision)} busy={blocked} preview={preview} />}
     {form && <JobForm job={form.job} jobs={data.jobs} onSave={saveJob} onClose={() => setForm(null)} />}
     <Toast message={toast?.message} action={toast?.action} onClose={clearToast} />
   </>;
