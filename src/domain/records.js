@@ -3,6 +3,7 @@ import { appError } from './errors.js';
 import { ApplicationProgress } from './applicationState.js';
 import { mergeGeneratedTasks, taskFields, TASK_LIMIT, validStoredTask, validTaskId } from './tasks.js';
 import { eventFields, EVENT_LIMIT, validEventId, validStoredEvent } from './events.js';
+import { todayKey } from './dates.js';
 
 export const emptyData = () => ({ jobs: [], tasks: [], events: [] });
 const FIELDS = ['company', 'title', 'sourceUrl', 'region', 'employmentType', 'deadlineKind', 'deadline', 'notes'];
@@ -63,7 +64,7 @@ export function reviseRecord(record, expectedRevision, action, now) {
       : record.tasks.filter((item) => item.id !== action.id) };
   } else if (action.type === 'eventAdd') {
     if (!validEventId(action.id)) throw appError('daeumkan/id', '올바르지 않은 일정 번호입니다.');
-    const value = eventFields(action.value);
+    const value = eventFields(action.value, { today: todayKey(new Date(now)) });
     const existing = record.events.find((event) => event.id === action.id);
     if (existing) {
       if (Object.entries(value).every(([key, field]) => (existing[key] ?? '') === field)) return record;
@@ -75,7 +76,7 @@ export function reviseRecord(record, expectedRevision, action, now) {
     const event = record.events.find((item) => item.id === action.id);
     if (!event) throw appError('daeumkan/missing', '일정을 찾지 못했어요. 새로 불러와주세요.');
     if (action.type === 'eventEdit') {
-      const value = eventFields(action.value);
+      const value = eventFields(action.value, { today: todayKey(new Date(now)), originalDate: event.date });
       if (Object.entries(value).every(([key, field]) => (event[key] ?? '') === field)) return record;
       next = { ...record, events: record.events.map((item) => item.id === action.id ? { ...item, ...value } : item) };
     } else next = { ...record, events: record.events.filter((item) => item.id !== action.id) };

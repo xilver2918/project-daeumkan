@@ -1,18 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createId } from '../domain/records.js';
-import { validateEvent, eventConflicts } from '../domain/events.js';
+import { validateEvent, eventConflicts, eventDateBounds } from '../domain/events.js';
 import { errorMessage } from '../domain/errors.js';
 import { Button, MemberLock } from './ui.jsx';
 import useUnsavedChanges from '../hooks/useUnsavedChanges.js';
 import { draftChanged } from '../domain/unsavedChanges.js';
 
-export default function EventManager({ job, events, allEvents, jobs, busy, onSave, preview = false, onRequireAuth, onEditingChange }) {
+export default function EventManager({ job, events, allEvents, jobs, today, busy, onSave, preview = false, onRequireAuth, onEditingChange }) {
   const [editor, setEditor] = useState(null), [removal, setRemoval] = useState(null);
   const [errors, setErrors] = useState({}), [failure, setFailure] = useState('');
   const [saving, setSaving] = useState(false);
   const locked = useRef(false);
   const discard = useUnsavedChanges(!!editor && draftChanged(editor.initial, editor.value));
   useEffect(() => { onEditingChange?.(!!editor || !!removal); }, [!!editor, !!removal, onEditingChange]);
+  const bounds = eventDateBounds(today);
   const jobsById = new Map(jobs.map((item) => [item.id, item]));
   const begin = (event = null) => {
     if (preview) return onRequireAuth();
@@ -35,7 +36,7 @@ export default function EventManager({ job, events, allEvents, jobs, busy, onSav
   };
   const submit = (event) => {
     event.preventDefault();
-    const result = validateEvent(Object.fromEntries(new FormData(event.currentTarget))); setErrors(result.errors);
+    const result = validateEvent(Object.fromEntries(new FormData(event.currentTarget)), { today, originalDate: editor.editing ? editor.initial.date : undefined }); setErrors(result.errors);
     if (Object.keys(result.errors).length) { document.getElementById(`event-${Object.keys(result.errors)[0]}`)?.focus(); return; }
     return run({ type: editor.editing ? 'eventEdit' : 'eventAdd', id: editor.id, value: result.value }, editor.revision);
   };
@@ -50,7 +51,7 @@ export default function EventManager({ job, events, allEvents, jobs, busy, onSav
   const collisions = editor ? eventConflicts(editor.value, allEvents, jobs, { id: editor.editing ? editor.id : null, jobId: job.id }) : [];
   return <section className="detail-section event-manager" aria-label="전형 일정 관리">
     <div className="task-heading"><h3>전형 일정 <span>{events.length}</span></h3><Button variant="text" type="button" onClick={() => begin()} disabled={busy || saving || !!editor || !!removal}>+ 일정 추가<MemberLock visible={preview} /></Button></div>
-    <p className="event-help">날짜·시각은 한국 시간 기준이에요. 일정은 공고와 함께 보관해요.</p>
+    <p className="event-help">날짜·시각은 한국 시간 기준이에요. 새 일정과 날짜 변경은 오늘 기준 앞뒤 1년까지 가능해요.</p>
     {events.length ? <ul className="detail-list event-items">{[...events].sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)).map((event) => <li key={event.id}>
       <div className="event-content"><strong>{event.title}</strong><small>{event.date.replaceAll('-', '.')} · {event.time || '시간 미정'}</small>{event.notes && <p>{event.notes}</p>}
         {!!eventConflicts(event, allEvents, jobs, { id: event.id, jobId: job.id }).length && <small className="event-warning">같은 시작 시각의 다른 일정이 있어요.</small>}
@@ -60,7 +61,7 @@ export default function EventManager({ job, events, allEvents, jobs, busy, onSav
     {removal && <div className="task-removal" role="alert"><p>‘{removal.title}’ 일정을 삭제할까요?</p><div><Button variant="secondary" type="button" onClick={() => { setRemoval(null); setFailure(''); }} disabled={saving}>취소</Button><Button variant="danger" type="button" onClick={() => run({ type: 'eventRemove', id: removal.id }, removal.revision)} disabled={busy || saving}>{saving ? '반영 중…' : '일정 삭제'}</Button></div></div>}
     {editor && <form className="task-editor" onSubmit={submit} noValidate><fieldset disabled={busy || saving}><legend>{editor.editing ? '일정 수정' : '새 일정'}</legend>
       <div className="field"><label htmlFor="event-title">일정명 *</label><input {...input('title')} maxLength={120} autoFocus required placeholder="예: 1차 온라인 면접" />{fieldError('title')}</div>
-      <div className="form-grid"><div className="field"><label htmlFor="event-date">일정 날짜 *</label><input {...input('date')} type="date" required />{fieldError('date')}</div><div className="field"><label htmlFor="event-time">시작 시각</label><input {...input('time')} type="time" />{fieldError('time')}</div></div>
+      <div className="form-grid"><div className="field"><label htmlFor="event-date">일정 날짜 *</label><input {...input('date')} type="date" min={bounds.min} max={bounds.max} required />{fieldError('date')}</div><div className="field"><label htmlFor="event-time">시작 시각</label><input {...input('time')} type="time" />{fieldError('time')}</div></div>
       <div className="field"><label htmlFor="event-notes">일정 메모</label><textarea {...input('notes')} maxLength={2000} rows={2} placeholder="접속 링크, 장소, 준비물을 적어보세요." />{fieldError('notes')}</div>
       {!!collisions.length && <div className="event-conflicts" role="status"><strong>같은 날짜·시작 시각의 일정이 {collisions.length}개 있어요.</strong><ul>{collisions.map((item) => <li key={`${item.jobId}/${item.id}`}>{jobsById.get(item.jobId)?.company} · {item.title}</li>)}</ul><p>원문을 확인해주세요. 안내가 있어도 저장할 수 있어요.</p></div>}
       <p className="task-hint">시각을 모르면 비워 두세요. 종료 시각을 기록하지 않으므로 시간 구간의 겹침은 판단하지 않아요.</p>

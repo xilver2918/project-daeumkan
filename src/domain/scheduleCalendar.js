@@ -1,5 +1,6 @@
 import { addDays, daysUntil, validDate, weekDates } from './dates.js';
 import { CLOSED_STATUSES } from './applicationState.js';
+import { eventDateBounds } from './events.js';
 
 function activeEvents(events, jobs) {
   const activeIds = new Set(jobs.filter((job) => !CLOSED_STATUSES.has(job.status)).map((job) => job.id));
@@ -50,6 +51,18 @@ export function shiftCalendarMonth(anchor, offset) {
   const year = Math.floor(serial / 12), month = serial - year * 12 + 1;
   if (year < 1 || year > 9999) throw new RangeError('표시 가능한 연도를 벗어났어요.');
   return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-01`;
+}
+
+export function clampCalendarMonth(anchor, today) {
+  const first = shiftCalendarMonth(anchor, 0);
+  const bounds = eventDateBounds(today);
+  const min = bounds.min.slice(0, 7) + '-01', max = bounds.max.slice(0, 7) + '-01';
+  return first < min ? min : first > max ? max : first;
+}
+
+export function clampScheduleDate(date, today) {
+  const { min, max } = eventDateBounds(today);
+  return date < min ? min : date > max ? max : date;
 }
 
 export function calendarMonthDates(anchor) {

@@ -1,6 +1,6 @@
 import React, { useId, useState } from 'react';
 import { longDate, shortDate } from '../domain/dates.js';
-import { shiftCalendarMonth, scheduleDateCounts, selectScheduleEvents, scheduleDayCountdown } from '../domain/scheduleCalendar.js';
+import { clampCalendarMonth, shiftCalendarMonth, scheduleDateCounts, selectScheduleEvents, scheduleDayCountdown } from '../domain/scheduleCalendar.js';
 import { navigate } from '../hooks/useRoute.js';
 import { EmptyState, Panel } from './ui.jsx';
 import MonthCalendar from './MonthCalendar.jsx';
@@ -9,13 +9,13 @@ export default function UpcomingSchedule({ jobs, events, today }) {
   const [selectedDate, setSelectedDate] = useState(null);
   const [monthOffset, setMonthOffset] = useState(0);
   const resultsId = useId();
-  const first = shiftCalendarMonth(today, monthOffset);
+  const first = clampCalendarMonth(shiftCalendarMonth(today, monthOffset), today);
   const month = first.slice(0, 7);
   const selected = selectedDate?.startsWith(`${month}-`) ? selectedDate : null;
   const countdown = selected ? scheduleDayCountdown(selected, today) : null;
   const monthLabel = `${Number(first.slice(0, 4))}년 ${Number(first.slice(5, 7))}월`;
   const move = (direction) => {
-    setMonthOffset((offset) => offset + direction);
+    setMonthOffset((offset) => Math.max(-12, Math.min(12, offset + direction)));
     setSelectedDate(null);
   };
   const jobsById = new Map(jobs.map((job) => [job.id, job]));

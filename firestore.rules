@@ -63,13 +63,29 @@ service cloud.firestore {
         && e.get('notes', '') is string && e.get('notes', '').size() <= 2000
         && (!('jobId' in e) || e.jobId == jobId);
     }
+    function leapYear(year) {
+      return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    }
+    function anniversary(year, month, day) {
+      return timestamp.date(year, month, month == 2 && day == 29 && !leapYear(year) ? 28 : day);
+    }
+    function writableEventDate(value) {
+      let local = request.time + duration.value(9, 'h');
+      let parts = value.split('-');
+      let date = timestamp.date(int(parts[0]), int(parts[1]), int(parts[2]));
+      return date >= anniversary(local.year() - 1, local.month(), local.day())
+        && date <= anniversary(local.year() + 1, local.month(), local.day());
+    }
     function validChangedEntries(d, jobId) {
       let tasks = d.tasks.removeAll(resource.data.tasks);
       let history = d.history.removeAll(resource.data.history);
       let events = d.events.removeAll(resource.data.events);
+      let removedEvents = resource.data.events.removeAll(d.events);
       return validTaskBatch(tasks, jobId)
         && history.size() <= 1 && (history.size() == 0 || validHistory(history[0]))
-        && events.size() <= 1 && (events.size() == 0 || validEvent(events[0], jobId));
+        && events.size() <= 1 && (events.size() == 0 || (validEvent(events[0], jobId)
+          && (writableEventDate(events[0].date) || (removedEvents.size() == 1
+            && removedEvents[0].id == events[0].id && removedEvents[0].date == events[0].date))));
     }
     function validInitialTasks(d, jobId) {
       return validTaskBatch(d.tasks, jobId)

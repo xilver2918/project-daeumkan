@@ -5,6 +5,8 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { FirestoreJobRepositoryAdapter } from '../../src/services/jobRepository.js';
 import { newRecord } from '../../src/domain/records.js';
+import { eventDateBounds } from '../../src/domain/events.js';
+import { addDays, todayKey } from '../../src/domain/dates.js';
 
 const require = createRequire(process.env.DAEUMKAN_RULES_TOOLS ? resolve(process.env.DAEUMKAN_RULES_TOOLS, 'package.json') : import.meta.url);
 const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@firebase/rules-unit-testing');
@@ -173,4 +175,26 @@ test('중복 확인 문서는 본인만 읽고 revision·시각·필드 형식�
     await assertFails(sdk.deleteDoc(target));
   }
   await assertFails(sdk.setDoc(sdk.doc(database, 'users', owner, 'locks', 'unknown'), { revision: 1, updatedAt: sdk.serverTimestamp() }));
+});
+
+test('서버는 한국 날짜 앞뒤 1년의 경계는 허용하고 바깥 날짜의 직접 쓰기를 거절한다', async () => {
+  const database = db(), adapter = repository(database), bounds = eventDateBounds(todayKey());
+  await adapter.create('job-1', draft);
+  let record = await adapter.update('job-1', 0, { type: 'eventAdd', id: 'min', value: { title: '하한 일정', date: bounds.min, time: '', notes: '' } });
+  record = await adapter.update('job-1', record.revision, { type: 'eventAdd', id: 'max', value: { title: '상한 일정', date: bounds.max, time: '', notes: '' } });
+  const stored = (await sdk.getDoc(reference(database))).data();
+  for (const date of [addDays(bounds.min, -1), addDays(bounds.max, 1), '2026-02-30']) {
+    await assertFails(sdk.updateDoc(reference(database), { events: [...stored.events, { id: 'outside', title: '범위 밖', date, time: '', notes: '' }], revision: record.revision + 1, updatedAt: sdk.serverTimestamp() }));
+  }
+  assert.equal((await adapter.load())[0].events.length, 2);
+});
+
+test('기간 밖의 기존 일정은 읽기·메모 수정·삭제를 유지하고 날짜 이동만 검사한다', async () => {
+  const database = db(), adapter = repository(database);
+  await adapter.create('job-1', draft);
+  await environment.withSecurityRulesDisabled(async (context) => sdk.updateDoc(reference(context.firestore()), { events: [{ id: 'old', title: '보관 일정', date: '2020-01-01', time: '', notes: '' }] }));
+  assert.equal((await adapter.load())[0].events.length, 1);
+  const record = await adapter.update('job-1', 0, { type: 'eventEdit', id: 'old', value: { title: '보관 일정', date: '2020-01-01', time: '', notes: '메모 보완' } });
+  await adapter.update('job-1', record.revision, { type: 'eventRemove', id: 'old' });
+  assert.equal((await adapter.load())[0].events.length, 0);
 });

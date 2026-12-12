@@ -1,7 +1,7 @@
 import React, { useId, useState } from 'react';
 import { addDays, longDate, shortDate } from '../domain/dates.js';
 import { eventConflicts } from '../domain/events.js';
-import { calendarEventsByDate, scheduleDateCounts, scheduleDayCountdown, selectScheduleEvents, selectUpcomingScheduleEvents, shiftCalendarMonth, UPCOMING_SCHEDULE_DAYS } from '../domain/scheduleCalendar.js';
+import { clampCalendarMonth, clampScheduleDate, calendarEventsByDate, scheduleDateCounts, scheduleDayCountdown, selectScheduleEvents, selectUpcomingScheduleEvents, shiftCalendarMonth, UPCOMING_SCHEDULE_DAYS } from '../domain/scheduleCalendar.js';
 import { navigate } from '../hooks/useRoute.js';
 import MonthCalendar from '../components/MonthCalendar.jsx';
 import { EmptyState, Panel, StatusBadge } from '../components/ui.jsx';
@@ -9,8 +9,8 @@ import { EmptyState, Panel, StatusBadge } from '../components/ui.jsx';
 export default function SchedulePage({ jobs, events, today, preview = false }) {
   const [chosenDate, setChosenDate] = useState(null);
   const [chosenMonth, setChosenMonth] = useState(null);
-  const selectedDate = chosenDate ?? today;
-  const first = shiftCalendarMonth(chosenMonth ?? today, 0);
+  const selectedDate = clampScheduleDate(chosenDate ?? today, today);
+  const first = clampCalendarMonth(chosenMonth ?? today, today);
   const resultsId = useId();
   const jobsById = new Map(jobs.map((job) => [job.id, job]));
   const counts = scheduleDateCounts(events, jobs);
@@ -19,8 +19,8 @@ export default function SchedulePage({ jobs, events, today, preview = false }) {
   const countdown = scheduleDayCountdown(selectedDate, today);
   const monthCount = [...counts].reduce((sum, [date, count]) => date.startsWith(first.slice(0, 7)) ? sum + count : sum, 0);
   const moveMonth = (offset) => {
-    const next = shiftCalendarMonth(first, offset);
-    setChosenMonth(next); setChosenDate(next);
+    const next = clampCalendarMonth(shiftCalendarMonth(first, offset), today);
+    setChosenMonth(next); setChosenDate(clampScheduleDate(next, today));
   };
   const goToday = () => { setChosenMonth(null); setChosenDate(null); };
   const openJob = (id) => navigate('/schedule/' + id);

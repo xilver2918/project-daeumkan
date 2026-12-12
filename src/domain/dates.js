@@ -19,6 +19,14 @@ export function addDays(value, offset) {
   return new Date(new Date(`${value}T00:00:00Z`).valueOf() + offset * DAY_MS).toISOString().slice(0, 10);
 }
 
+export function addYears(value, offset) {
+  if (!validDate(value) || !Number.isInteger(offset)) throw new RangeError('올바른 날짜와 연도 이동 값을 입력해주세요.');
+  const year = Number(value.slice(0, 4)) + offset;
+  if (year < 1 || year > 9999) throw new RangeError('지원하는 연도 범위를 벗어났어요.');
+  const shifted = String(year).padStart(4, '0') + value.slice(4);
+  return validDate(shifted) ? shifted : String(year).padStart(4, '0') + '-02-28';
+}
+
 export function daysUntil(value, today) {
   if (!validDate(value) || !validDate(today)) return null;
   return Math.round((new Date(`${value}T00:00:00Z`) - new Date(`${today}T00:00:00Z`)) / DAY_MS);
