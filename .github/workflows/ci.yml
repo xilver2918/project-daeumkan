@@ -32,6 +32,18 @@ jobs:
         run: npm ci
       - name: Run unit and repository tests
         run: npm test
+      - name: Measure test coverage
+        run: |
+          npm run test:coverage 2>&1 | tee coverage.txt
+          {
+            echo '### 테스트 커버리지 (src, Node 내장 측정)'
+            echo ''
+            echo '기준: 줄 90% · 분기 85% · 함수 90% 이상. 테스트에서 불러오는 모듈만 측정하며 화면 컴포넌트(.jsx)는 대상이 아닙니다.'
+            echo ''
+            echo '```'
+            sed -n '/start of coverage report/,/end of coverage report/p' coverage.txt | sed 's/^ℹ //'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Build frontend
         run: npm run build
 
