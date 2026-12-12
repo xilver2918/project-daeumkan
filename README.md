@@ -214,6 +214,7 @@ Copy-Item .env.example .env.local
 |---|---|
 | `npm run dev` | 개발 서버 실행: <http://127.0.0.1:5173/> |
 | `npm test` | Firebase 접속 없이 도메인·SDK 대역·패턴·저장 계약 검사 |
+| `npm run test:coverage` | 위 테스트와 함께 `src` 커버리지 측정. 줄 90%·분기 85%·함수 90% 미만이면 실패 |
 | `npm run build` | dist에 배포용 정적 파일 생성 |
 | `npm run preview` | 빌드 결과를 로컬 웹 서버에서 확인 |
 | `npm run test:rules` | 로컬 Firestore 에뮬레이터에서 실제 Rules 실행 |
@@ -243,7 +244,7 @@ npm run test:rules
 
 | 범위 | 확인 결과·근거 |
 |---|---|
-| 로컬 자동 검사 | 단위·SDK 대역 116개, Rules 에뮬레이터 20개와 빌드 통과. [책임 연쇄](docs/implementation-16.md), [일정 제한](docs/implementation-13.md) |
+| 로컬 자동 검사 | 단위·SDK 대역 116개, Rules 에뮬레이터 20개와 빌드 통과. 테스트가 실행하는 `src` 모듈의 커버리지는 줄 98.2%·분기 약 92%·함수 95.5%입니다(화면 컴포넌트 `.jsx`와 Firebase 초기화 모듈은 측정 대상 아님). [책임 연쇄](docs/implementation-16.md), [일정 제한](docs/implementation-13.md) |
 | 실제 Firebase | 회원가입·로그인·사용자별 CRUD·상태 이력·재로그인 유지·접근 거절·동시 수정 충돌. [기본 검증](docs/implementation-04.md), [할 일](docs/implementation-05.md), [일정](docs/implementation-06.md) |
 | 화면·오류 처리 | 미리보기 변경 차단, 미저장 입력의 이탈 확인, 비정상 문서 분리와 동시 링크 중복 방지. [권한 안내](docs/implementation-10.md), [후속 개선](docs/implementation-11.md) |
 | 원격 CI | eff3f11의 테스트·빌드 및 Rules 두 작업 성공. [실행 결과](https://github.com/xilver2918/project-daeumkan/actions/runs/48997112377) |
@@ -259,7 +260,7 @@ main에는 브랜치 보호 규칙이 있습니다. 아래 두 검사가 모두 
 
 | 작업 | 실행 내용 |
 |---|---|
-| Unit tests and production build | Node.js 24 → npm ci → npm test → npm run build |
+| Unit tests and production build | Node.js 24 → npm ci → npm test → 커버리지 측정(결과는 실행 요약 페이지에 표로 표시) → npm run build |
 | Firestore Security Rules | Node.js 24·Java 21 → 테스트 도구 설치 → 에뮬레이터 Rules 검사 |
 
 실제 Firebase 자격 증명 없이 검사할 수 있으며 Actions Secrets는 필요하지 않습니다. CI는 검사와 빌드까지 담당하고, JCloud 업로드는 아래 스크립트로 실행합니다.
