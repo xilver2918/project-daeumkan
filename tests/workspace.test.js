@@ -9,7 +9,8 @@ import { FirestoreJobRepositoryAdapter } from '../src/services/jobRepository.js'
 const today = '2026-12-10';
 const draft = { company: '검증 기업', title: '운영 인턴', sourceUrl: '', region: '전주', employmentType: '인턴', deadlineKind: 'unknown', deadline: '', notes: '' };
 const deferred = () => { let resolve; const promise = new Promise((done) => { resolve = done; }); return { promise, resolve }; };
-const workspace = () => new JobFacade(new MemoryJobRepository(demoRecords(today)), { preview: true });
+// 변경 계약은 회원용 Facade와 메모리 대역으로 검사하고, 미리보기 권한은 별도로 검사한다.
+const workspace = () => new JobFacade(new MemoryJobRepository(demoRecords(today)), { preview: false });
 
 test('Subject는 두 구독자에게 통지하고 같은 객체 중복 등록을 막는다', () => {
   const subject = new WorkspaceSubject();
@@ -48,12 +49,17 @@ test('공통 워크스페이스 생성 절차가 실제 두 하위 생성자의 
   assert.equal(cloud.getSnapshot().records.length, 0);
 });
 
-test('미리보기 워크스페이스를 새로 만들면 이전 조작이 섞이지 않는다', async () => {
+test('미리보기 워크스페이스는 변경을 거절하고 다른 인스턴스와 조회 객체도 분리한다', async () => {
   const factory = new PreviewWorkspaceFactory(today);
   const first = factory.createWorkspace(), second = factory.createWorkspace();
-  await first.refresh(); await second.refresh(); await first.create('new-job', draft);
-  assert.equal(first.getSnapshot().records.length, 13);
+  await first.refresh(); await second.refresh();
+  await assert.rejects(first.create('new-job', draft), { code: 'daeumkan/auth-required' });
+  first.getSnapshot().records[0].title = '화면에서만 바꾼 제목';
+  await first.refresh();
+  assert.equal(first.getSnapshot().records.length, 12);
   assert.equal(second.getSnapshot().records.length, 12);
+  assert.notEqual(first.getSnapshot().records[0].title, '화면에서만 바꾼 제목');
+  assert.notEqual(second.getSnapshot().records[0].title, '화면에서만 바꾼 제목');
 });
 
 test('Memory 저장소도 고정 ID 재시도·revision·삭제 계약을 지킨다', async () => {

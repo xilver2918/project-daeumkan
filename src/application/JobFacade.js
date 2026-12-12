@@ -7,18 +7,20 @@ export class JobFacade {
   #snapshot = { records: [], loading: true, busy: false, error: '' };
   #locked = false;
   #active = true;
+  #preview;
 
   constructor(repository, { preview = false, onObserverError } = {}) {
     if (!['load', 'create', 'update', 'remove'].every((method) => typeof repository?.[method] === 'function')) {
       throw new TypeError('Repository의 load/create/update/remove 계약이 필요합니다.');
     }
     this.repository = repository;
-    this.preview = preview;
+    this.#preview = preview;
     this.events = new WorkspaceSubject(onObserverError);
     this.commands = new CommandInvoker();
   }
 
   getSnapshot() { return this.#snapshot; }
+  get preview() { return this.#preview; }
   activate() { this.#active = true; }
   deactivate() { this.#active = false; }
 
@@ -55,6 +57,7 @@ export class JobFacade {
   }
 
   async #write(operation, apply, kind) {
+    if (this.#preview) throw appError('daeumkan/auth-required', '로그인 후 이용할 수 있는 기능이에요.');
     if (!this.#active) throw appError('daeumkan/session', '화면이 변경되었어요. 다시 로그인해주세요.');
     if (this.#locked) throw appError('daeumkan/busy', '진행 중인 요청이 끝난 뒤 다시 시도해주세요.');
     this.#locked = true;
