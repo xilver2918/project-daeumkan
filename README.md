@@ -288,7 +288,7 @@ Windows PowerShell에서 자신의 SSH 접속 정보와 키 경로로 실행합�
 | 도구 | 사용 범위 |
 |---|---|
 | ChatGPT | 기획 정리, 디자인·React 코드·테스트·Firebase 연결 코드·문서 초안 (2026-12-10 ~ 12-12) |
-| Claude Code (Claude Opus 5.5) | 과제 기준 점검, Issue·PR 정리, 책임 연쇄 개선과 종료 공고 규칙, Rules 테스트 수정, 권한·한계 문서, 브랜치 보호, 비밀번호 재설정, 커버리지 측정 (2026-12-13 ~) |
+| Claude Code (Claude Opus 5.5) | 과제 기준 점검, Issue·PR 정리, 책임 연쇄 개선과 종료 공고 규칙, Rules 테스트 수정, 권한·한계 문서, 브랜치 보호, 커버리지 측정 (2026-12-13 ~) |
 
 Claude Code가 작성한 커밋에는 `Co-Authored-By: Claude` 표시가 있습니다. 모든 변경은 테스트·CI·화면 확인을 거쳐 병합했습니다. 자세한 구분은 [보고서 초안 9절](docs/report-draft.md#9-ai와-외부-자료-활용)에 있습니다.
 
