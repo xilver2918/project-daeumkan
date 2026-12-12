@@ -228,8 +228,10 @@ test('계정 300개에서는 추가만 거절하고 수정·삭제·공고 삭�
   await adapter.load(); assert.equal(adapter.eventUsage.count, 300); assert.equal(adapter.eventUsage.ready, true);
   const value = { title: '전형 일정', date: todayKey(), time: '', notes: '' };
   await assert.rejects(adapter.update('d', 0, { type: 'eventAdd', id: 'blocked', value }), { code: 'daeumkan/limit' });
-  let record = await adapter.update('a', 0, { type: 'eventEdit', id: 'a-event-0', value: { ...value, notes: '수정 가능' } });
-  await adapter.update('a', record.revision, { type: 'eventRemove', id: 'a-event-0' });
+  // 'a'는 불합격(종료) 공고: 일정 수정은 종료 공고 규칙으로 거절되고, 삭제는 허용된다.
+  await assert.rejects(adapter.update('a', 0, { type: 'eventEdit', id: 'a-event-0', value: { ...value, notes: '종료 공고' } }), { code: 'daeumkan/closed' });
+  await adapter.update('c', 0, { type: 'eventEdit', id: 'c-event-0', value: { ...value, notes: '수정 가능' } });
+  await adapter.update('a', 0, { type: 'eventRemove', id: 'a-event-0' });
   assert.equal((await sdk.getDoc(quotaReference(database))).data().count, 299);
   await adapter.update('d', 0, { type: 'eventAdd', id: 'allowed', value });
   await adapter.remove('b', 0); await adapter.remove('b', 0);
