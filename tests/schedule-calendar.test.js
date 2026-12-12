@@ -1,10 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calendarMonthDates, shiftCalendarMonth, scheduleDateCounts, selectScheduleEvents, scheduleDayCountdown, selectUpcomingScheduleEvents } from '../src/domain/scheduleCalendar.js';
+import { calendarMonthDates, shiftCalendarMonth, scheduleDateCounts, selectScheduleEvents, scheduleDayCountdown, selectUpcomingScheduleEvents, calendarEventLabel, calendarEventsByDate } from '../src/domain/scheduleCalendar.js';
 import { addDays } from '../src/domain/dates.js';
 
 const jobs = [{ id: 'a', status: '관심' }, { id: 'b', status: '면접' }, { id: 'closed', status: '불합격' }];
 const event = (id, jobId, date, time = '') => ({ id, jobId, date, time, title: id });
+
+test('달력 띠는 기업명을 앞에 두고 긴 기업명·일정명을 제한하며 원본 이름은 보존한다', () => {
+  assert.equal(calendarEventLabel('[시연용] 온결데이터', '서류 발표'), '온결데이터 · 서류 발표');
+  const label = calendarEventLabel('가'.repeat(20), '나'.repeat(50));
+  assert.equal(label, '가'.repeat(9) + '… · ' + '나'.repeat(23) + '…');
+  assert.equal(Array.from(calendarEventLabel('😀'.repeat(20), '면접')).length, 15);
+});
+
+test('달력 띠 자료는 날짜별 기업·일정 정보를 보존하고 시각 미정은 뒤에 표시한다', () => {
+  const named = jobs.map((job) => ({ ...job, company: job.id + ' 기업' }));
+  const events = [event('unknown', 'a', '2026-12-13'), event('early', 'b', '2026-12-13', '09:00'), event('closed', 'closed', '2026-12-13')];
+  const before = structuredClone(events);
+  const day = calendarEventsByDate(events, named).get('2026-12-13');
+  assert.deepEqual(day.map((item) => [item.id, item.company]), [['early', 'b 기업'], ['unknown', 'a 기업']]);
+  assert.deepEqual(events, before);
+});
 
 test('가까운 일정은 오늘부터 D-10까지 포함하고 과거·D-11 이후를 제외한다', () => {
   const events = [event('past', 'a', '2026-12-11'), event('today', 'a', '2026-12-12'), event('limit', 'b', '2026-12-22'), event('later', 'a', '2026-12-23')];

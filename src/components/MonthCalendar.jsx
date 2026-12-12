@@ -1,11 +1,12 @@
 import React from 'react';
 import { longDate } from '../domain/dates.js';
-import { calendarMonthDates } from '../domain/scheduleCalendar.js';
+import { calendarMonthDates, CALENDAR_TAPES_LIMIT } from '../domain/scheduleCalendar.js';
 import { Button } from './ui.jsx';
+import CalendarEventTape from './CalendarEventTape.jsx';
 
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
 
-export default function MonthCalendar({ first, today, selectedDate, counts, onSelect, onPrevious, onNext, onToday, resultsId, large = false }) {
+export default function MonthCalendar({ first, today, selectedDate, counts, eventsByDate = new Map(), onSelect, onPrevious, onNext, onToday, resultsId, large = false }) {
   const dates = calendarMonthDates(first);
   const monthLabel = `${Number(first.slice(0, 4))}년 ${Number(first.slice(5, 7))}월`;
   return <div className={`schedule-calendar ${large ? 'schedule-calendar--large' : ''}`}>
@@ -20,7 +21,7 @@ export default function MonthCalendar({ first, today, selectedDate, counts, onSe
       aria-label={`${longDate(date)}, 일정 ${counts.get(date) ?? 0}개`} onClick={() => onSelect(date)}>
       <strong>{Number(date.slice(8))}</strong>
       {large && date === today && <span className="calendar-today-label" aria-hidden="true">오늘</span>}
-      {large ? (counts.has(date) && <span className="calendar-event-count" aria-hidden="true"><i />{counts.get(date)}<span>개 일정</span></span>)
+      {large ? <span className="calendar-day-events">{(eventsByDate.get(date) ?? []).slice(0, CALENDAR_TAPES_LIMIT).map((event, i) => <CalendarEventTape key={`${event.jobId}/${event.id}`} event={event} tone={i % 2} />)}{(counts.get(date) ?? 0) > CALENDAR_TAPES_LIMIT && <span className="calendar-more-events">+{counts.get(date) - CALENDAR_TAPES_LIMIT}개</span>}</span>
         : <i className={`calendar-dot ${counts.has(date) ? 'has-events' : ''}`} aria-hidden="true" />}
     </button> : <span key={`empty-${index}`} className="calendar-placeholder" aria-hidden="true" />)}</div>
   </div>;

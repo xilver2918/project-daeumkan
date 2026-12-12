@@ -18,6 +18,25 @@ export function scheduleDateCounts(events, jobs) {
   return counts;
 }
 
+export const CALENDAR_TAPES_LIMIT = 2;
+const shorten = (text, limit) => Array.from(text).length > limit ? Array.from(text).slice(0, limit - 1).join('') + '…' : text;
+
+export function calendarEventLabel(company, title) {
+  const name = company.replace(/^\[시연용\]\s*/, '').trim();
+  return `${shorten(name, 10)} · ${shorten(title.trim(), 24)}`;
+}
+
+export function calendarEventsByDate(events, jobs) {
+  const byId = new Map(jobs.map((job) => [job.id, job]));
+  const grouped = new Map();
+  for (const event of activeEvents(events, jobs).sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99'))) {
+    const day = grouped.get(event.date) ?? [];
+    day.push({ ...event, company: byId.get(event.jobId).company });
+    grouped.set(event.date, day);
+  }
+  return grouped;
+}
+
 export const UPCOMING_SCHEDULE_DAYS = 10;
 
 export function selectUpcomingScheduleEvents(events, jobs, today) {

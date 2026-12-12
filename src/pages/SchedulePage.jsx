@@ -1,7 +1,7 @@
 import React, { useId, useState } from 'react';
 import { addDays, longDate, shortDate } from '../domain/dates.js';
 import { eventConflicts } from '../domain/events.js';
-import { scheduleDateCounts, scheduleDayCountdown, selectScheduleEvents, selectUpcomingScheduleEvents, shiftCalendarMonth, UPCOMING_SCHEDULE_DAYS } from '../domain/scheduleCalendar.js';
+import { calendarEventsByDate, scheduleDateCounts, scheduleDayCountdown, selectScheduleEvents, selectUpcomingScheduleEvents, shiftCalendarMonth, UPCOMING_SCHEDULE_DAYS } from '../domain/scheduleCalendar.js';
 import { navigate } from '../hooks/useRoute.js';
 import MonthCalendar from '../components/MonthCalendar.jsx';
 import { EmptyState, Panel, StatusBadge } from '../components/ui.jsx';
@@ -27,7 +27,7 @@ export default function SchedulePage({ jobs, events, today, preview = false }) {
   return <div className="schedule-workspace">
     <Panel title="월별 일정" className="schedule-month-panel" action={<span className="subtle-label">이 달의 전형 일정 {monthCount}개</span>}>
       <p className="schedule-page-help">날짜를 선택해 그날의 전형 일정을 확인하세요. 날짜·시각은 한국 시간 기준이에요.</p>
-      <MonthCalendar first={first} today={today} selectedDate={selectedDate} counts={counts} onSelect={setChosenDate} onPrevious={() => moveMonth(-1)} onNext={() => moveMonth(1)} onToday={goToday} resultsId={resultsId} large />
+      <MonthCalendar first={first} today={today} selectedDate={selectedDate} counts={counts} eventsByDate={calendarEventsByDate(events, jobs)} onSelect={setChosenDate} onPrevious={() => moveMonth(-1)} onNext={() => moveMonth(1)} onToday={goToday} resultsId={resultsId} large />
       <div className="calendar-legend" aria-hidden="true"><span><i className="legend-today" />오늘</span><span><i className="legend-selected" />선택한 날짜</span><span><i className="legend-event" />일정 있는 날</span></div>
     </Panel>
 
