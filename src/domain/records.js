@@ -2,6 +2,7 @@ import { STATUSES, validateJob } from './jobs.js';
 import { appError } from './errors.js';
 import { ApplicationProgress } from './applicationState.js';
 import { mergeGeneratedTasks, taskFields, TASK_LIMIT, validStoredTask, validTaskId } from './tasks.js';
+import { eventFields, EVENT_LIMIT, validEventId, validStoredEvent } from './events.js';
 
 export const emptyData = () => ({ jobs: [], tasks: [], events: [] });
 const FIELDS = ['company', 'title', 'sourceUrl', 'region', 'employmentType', 'deadlineKind', 'deadline', 'notes'];
@@ -60,6 +61,24 @@ export function reviseRecord(record, expectedRevision, action, now) {
     } else next = { ...record, tasks: task.templateKey
       ? record.tasks.map((item) => item.id === action.id ? { ...item, deleted: true, userEdited: true } : item)
       : record.tasks.filter((item) => item.id !== action.id) };
+  } else if (action.type === 'eventAdd') {
+    if (!validEventId(action.id)) throw appError('daeumkan/id', '올바르지 않은 일정 번호입니다.');
+    const value = eventFields(action.value);
+    const existing = record.events.find((event) => event.id === action.id);
+    if (existing) {
+      if (Object.entries(value).every(([key, field]) => (existing[key] ?? '') === field)) return record;
+      throw appError('daeumkan/conflict', '이미 사용한 일정 번호입니다. 새로 불러와주세요.');
+    }
+    if (record.events.length >= EVENT_LIMIT) throw appError('daeumkan/limit', '공고별 전형 일정은 100개까지 저장할 수 있어요.');
+    next = { ...record, events: [...record.events, { id: action.id, ...value }] };
+  } else if (action.type === 'eventEdit' || action.type === 'eventRemove') {
+    const event = record.events.find((item) => item.id === action.id);
+    if (!event) throw appError('daeumkan/missing', '일정을 찾지 못했어요. 새로 불러와주세요.');
+    if (action.type === 'eventEdit') {
+      const value = eventFields(action.value);
+      if (Object.entries(value).every(([key, field]) => (event[key] ?? '') === field)) return record;
+      next = { ...record, events: record.events.map((item) => item.id === action.id ? { ...item, ...value } : item) };
+    } else next = { ...record, events: record.events.filter((item) => item.id !== action.id) };
   } else throw appError('daeumkan/invalid', '지원하지 않는 변경입니다.');
   return { ...next, revision: record.revision + 1, updatedAt: now };
 }
@@ -73,7 +92,7 @@ export function checkRecord(record, ownerId) {
   if (!Array.isArray(record.history) || record.history.length > 200 || record.history.some((item) => !item || typeof item.id !== 'string' || !STATUSES.includes(item.from) || !STATUSES.includes(item.to) || !Number.isFinite(Date.parse(item.at)))) invalid();
   if (record.taskAutomation !== undefined && typeof record.taskAutomation !== 'boolean') invalid();
   if (!Array.isArray(record.tasks) || record.tasks.length > TASK_LIMIT || record.tasks.some((item) => !validStoredTask(item)) || new Set(record.tasks.map((task) => task.id)).size !== record.tasks.length) invalid();
-  if (!Array.isArray(record.events) || record.events.length > 100 || record.events.some((item) => !item || !['id', 'title', 'date', 'time'].every((key) => typeof item[key] === 'string'))) invalid();
+  if (!Array.isArray(record.events) || record.events.length > EVENT_LIMIT || record.events.some((item) => !validStoredEvent(item)) || new Set(record.events.map((event) => event.id)).size !== record.events.length) invalid();
   return record;
 }
 
