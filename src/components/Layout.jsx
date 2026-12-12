@@ -3,7 +3,7 @@ import { longDate } from '../domain/dates.js';
 import { navigate } from '../hooks/useRoute.js';
 import { Button, MemberLock } from './ui.jsx';
 
-const menus = [{ key: 'dashboard', label: '대시보드' }, { key: 'jobs', label: '내 공고' }, { key: 'schedule', label: '일정' }];
+const menus = [{ key: 'dashboard', label: '홈' }, { key: 'jobs', label: '내 공고' }, { key: 'schedule', label: '일정' }];
 const headings = {
   dashboard: ['다음 기회를 준비하는 오늘', '오늘 챙길 일과 다가오는 일정을 확인하세요.'],
   jobs: ['나의 다음 기회들', '관심 공고와 지원 과정을 한곳에서 차곡차곡 관리하세요.'],
