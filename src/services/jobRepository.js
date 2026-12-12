@@ -1,14 +1,17 @@
 import { appError } from '../domain/errors.js';
 import { checkRecord, creationMatches, newRecord, reviseRecord } from '../domain/records.js';
 import { normalizeUrl } from '../domain/jobs.js';
+import { countStoredEvents, eventUsage, nextEventCount, validEventQuota } from '../domain/eventQuota.js';
 
 export class FirestoreJobRepositoryAdapter {
-  constructor({ auth, db, storeSDK }, uid) {
+  constructor({ auth, db, storeSDK }, uid, { clock = () => new Date().toISOString() } = {}) {
     this.auth = auth;
     this.db = db;
     this.sdk = storeSDK;
     this.uid = uid;
     this.readIssues = [];
+    this.eventUsage = null;
+    this.clock = clock;
   }
 
   assertSession() {
@@ -25,6 +28,44 @@ export class FirestoreJobRepositoryAdapter {
     return this.sdk.doc(this.db, 'users', this.uid, 'jobs', id);
   }
 
+  quotaDocument() {
+    this.assertSession();
+    return this.sdk.doc(this.db, 'users', this.uid, 'limits', 'schedules');
+  }
+
+  async prepareQuota() {
+    const reference = this.quotaDocument();
+    const snapshot = await this.sdk.getDocFromServer(reference);
+    this.assertSession();
+    if (snapshot.exists()) {
+      if (!validEventQuota(snapshot.data()) || this.eventUsage?.ready === false) throw appError('daeumkan/quota-data', '일정 개수 정보의 확인이 필요해요. 새로 불러와주세요.');
+      this.eventUsage = eventUsage(snapshot.data().count);
+      return;
+    }
+    const jobs = await this.sdk.getDocsFromServer(this.sdk.collection(this.db, 'users', this.uid, 'jobs'));
+    this.assertSession();
+    if (jobs.docs.some((doc) => !Array.isArray(doc.data()?.events)) || countStoredEvents(jobs.docs.map((doc) => doc.data())) !== 0) {
+      throw appError('daeumkan/quota-migration', '기존 일정의 개수 정보를 먼저 확인해야 해요. 관리자 확인 후 다시 이용해주세요.');
+    }
+    const count = await this.sdk.runTransaction(this.db, async (transaction) => {
+      this.assertSession();
+      const current = await transaction.get(reference);
+      this.assertSession();
+      if (!current.exists()) transaction.set(reference, { count: 0, revision: 0, lastJobId: '', updatedAt: this.sdk.serverTimestamp() });
+      else if (!validEventQuota(current.data())) throw appError('daeumkan/quota-data', '일정 개수 정보를 확인할 수 없어요.');
+      return current.exists() ? current.data().count : 0;
+    });
+    this.assertSession();
+    this.eventUsage = eventUsage(count);
+  }
+
+  async readQuota(transaction) {
+    const snapshot = await transaction.get(this.quotaDocument());
+    this.assertSession();
+    if (!snapshot.exists() || !validEventQuota(snapshot.data())) throw appError('daeumkan/quota-data', '일정 개수 정보를 확인할 수 없어요. 새로 불러와주세요.');
+    return snapshot.data();
+  }
+
   read(snapshot) {
     try {
       const raw = snapshot.data();
@@ -37,7 +78,10 @@ export class FirestoreJobRepositoryAdapter {
 
   async load() {
     this.assertSession();
-    const snapshot = await this.sdk.getDocsFromServer(this.sdk.collection(this.db, 'users', this.uid, 'jobs'));
+    const [snapshot, quota] = await Promise.all([
+      this.sdk.getDocsFromServer(this.sdk.collection(this.db, 'users', this.uid, 'jobs')),
+      this.sdk.getDocFromServer(this.quotaDocument()),
+    ]);
     this.assertSession();
     const records = [], issues = [];
     for (const document of snapshot.docs) {
@@ -48,6 +92,9 @@ export class FirestoreJobRepositoryAdapter {
       }
     }
     this.readIssues = issues;
+    const actualCount = countStoredEvents(snapshot.docs.map((doc) => doc.data() ?? {}));
+    const storedQuota = quota.exists() ? quota.data() : null;
+    this.eventUsage = eventUsage(actualCount, storedQuota ? validEventQuota(storedQuota) && storedQuota.count === actualCount : actualCount === 0);
     return records;
   }
 
@@ -104,8 +151,9 @@ export class FirestoreJobRepositoryAdapter {
 
   async create(id, value) {
     const document = this.document(id);
-    const record = newRecord(value, this.uid, new Date().toISOString(), id);
+    const record = newRecord(value, this.uid, this.clock(), id);
     checkRecord(record, this.uid);
+    await this.prepareQuota();
     const operation = async (transaction) => {
       this.assertSession();
       const current = await transaction.get(document);
@@ -126,41 +174,59 @@ export class FirestoreJobRepositoryAdapter {
 
   async update(id, revision, action) {
     const document = this.document(id);
-    const now = new Date().toISOString();
+    const now = this.clock();
+    const changesCount = action.type === 'eventAdd' || action.type === 'eventRemove';
+    if (changesCount) await this.prepareQuota();
+    let latestUsage;
     const operation = async (transaction) => {
       this.assertSession();
       const snapshot = await transaction.get(document);
       this.assertSession();
       if (!snapshot.exists()) throw appError('daeumkan/missing', '삭제된 공고입니다. 새로 불러와 확인해주세요.');
       const current = this.read(snapshot);
+      const quota = changesCount ? await this.readQuota(transaction) : null;
       const next = reviseRecord(current, revision, action, now);
       checkRecord(next, this.uid);
+      const delta = next.events.length - current.events.length;
+      if (quota) {
+        try { latestUsage = eventUsage(nextEventCount(quota.count, delta)); }
+        catch (error) { this.eventUsage = eventUsage(quota.count); throw error; }
+      }
       if (next !== current) {
         const { id: ignoredId, ...stored } = next;
         transaction.set(document, { ...stored, createdAt: snapshot.data().createdAt, updatedAt: this.sdk.serverTimestamp() });
+        if (delta) transaction.set(this.quotaDocument(), { count: latestUsage.count, revision: quota.revision + 1, lastJobId: id, updatedAt: this.sdk.serverTimestamp() });
       }
       return next;
     };
-    const result = action.type === 'edit' ? await this.uniqueWrite(action.value.sourceUrl, id, operation)
+    const result = action.type === 'edit' || changesCount ? await this.uniqueWrite(action.type === 'edit' ? action.value.sourceUrl : '', id, operation)
       : await this.sdk.runTransaction(this.db, operation);
     this.assertSession();
+    if (latestUsage) this.eventUsage = latestUsage;
     return result;
   }
 
   async remove(id, revision) {
     const document = this.document(id);
+    await this.prepareQuota();
+    let latestUsage;
     await this.uniqueWrite('', id, async (transaction) => {
       this.assertSession();
       const snapshot = await transaction.get(document);
       this.assertSession();
       if (!snapshot.exists()) return;
-      if (this.read(snapshot).revision !== revision) {
+      const current = this.read(snapshot);
+      if (current.revision !== revision) {
         throw appError('daeumkan/conflict', '다른 창에서 공고가 변경되었어요. 새로 불러온 뒤 삭제해주세요.');
       }
+      const quota = current.events.length ? await this.readQuota(transaction) : null;
+      if (quota) latestUsage = eventUsage(nextEventCount(quota.count, -current.events.length));
       transaction.delete(document);
+      if (quota) transaction.set(this.quotaDocument(), { count: latestUsage.count, revision: quota.revision + 1, lastJobId: id, updatedAt: this.sdk.serverTimestamp() });
     });
     this.assertSession();
+    if (latestUsage) this.eventUsage = latestUsage;
   }
 }
 
-export const createJobRepository = (services, uid) => new FirestoreJobRepositoryAdapter(services, uid);
+export const createJobRepository = (services, uid, options) => new FirestoreJobRepositoryAdapter(services, uid, options);

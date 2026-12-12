@@ -8,6 +8,8 @@ rules_version = '2';
 // 1 history item, 1 event per operation); unchanged legacy entries are preserved, not retroactively certified.
 // users/{uid}/locks/jobUrls: revision (positive int), updatedAt (request.time).
 // URL creates/changes and deletions use this owner-only serialization counter with the job transaction.
+// users/{uid}/limits/schedules: count (stored event entries), revision, lastJobId, updatedAt.
+// Existing non-empty accounts require a trusted count backfill before this counter policy is enabled.
 service cloud.firestore {
   match /databases/{database}/documents {
     function isOwner(uid) {
@@ -21,6 +23,31 @@ service cloud.firestore {
       let path = /databases/$(database)/documents/users/$(uid)/locks/jobUrls;
       return existsAfter(path) && getAfter(path).data.updatedAt == request.time
         && getAfter(path).data.revision == (exists(path) ? get(path).data.revision + 1 : 1);
+    }
+    function validScheduleQuota(d) {
+      return d.keys().hasAll(['count', 'revision', 'lastJobId', 'updatedAt'])
+        && d.keys().hasOnly(['count', 'revision', 'lastJobId', 'updatedAt'])
+        && d.count is int && d.count >= 0 && d.revision is int && d.revision >= 0
+        && d.lastJobId is string && d.lastJobId.size() <= 128
+        && (d.lastJobId == '' || d.lastJobId.matches('[a-zA-Z0-9-]{1,128}'))
+        && d.updatedAt == request.time;
+    }
+    function eventCountAuthorized(uid, jobId, delta) {
+      let path = /databases/$(database)/documents/users/$(uid)/limits/schedules;
+      return delta == 0 || (exists(path) && existsAfter(path)
+        && getAfter(path).data.lastJobId == jobId && getAfter(path).data.updatedAt == request.time
+        && getAfter(path).data.revision == get(path).data.revision + 1
+        && getAfter(path).data.count == get(path).data.count + delta
+        && (delta < 0 || getAfter(path).data.count <= 300));
+    }
+    function validQuotaChange(d, uid) {
+      let path = /databases/$(database)/documents/users/$(uid)/jobs/$(d.lastJobId);
+      let before = get(path);
+      let after = getAfter(path);
+      let delta = (after == null ? 0 : after.data.events.size()) - before.data.events.size();
+      return before != null && (after == null || (after.data.updatedAt == request.time && after.data.revision == before.data.revision + 1))
+        && delta != 0 && d.revision == resource.data.revision + 1
+        && d.count == resource.data.count + delta && (d.count <= 300 || d.count <= resource.data.count);
     }
     function validStatus(status) {
       return status in ['관심', '지원 완료', '서류 합격', '면접', '최종 합격', '불합격', '지원 취소'];
@@ -120,18 +147,29 @@ service cloud.firestore {
     match /users/{uid}/jobs/{jobId} {
       allow read: if isOwner(uid);
       allow create: if isOwner(uid) && validJob(request.resource.data, uid)
+        && existsAfter(/databases/$(database)/documents/users/$(uid)/limits/schedules)
         && (request.resource.data.sourceUrl == '' || urlWriteAuthorized(uid))
         && request.resource.data.revision == 0 && request.resource.data.status == '관심'
         && request.resource.data.history.size() == 0 && request.resource.data.events.size() == 0
         && validInitialTasks(request.resource.data, jobId)
         && request.resource.data.createdAt == request.time;
       allow update: if isOwner(uid) && validJob(request.resource.data, uid)
+        && eventCountAuthorized(uid, jobId, request.resource.data.events.size() - resource.data.events.size())
         && (request.resource.data.sourceUrl == resource.data.sourceUrl || urlWriteAuthorized(uid))
         && validChangedEntries(request.resource.data, jobId)
         && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.revision == resource.data.revision + 1;
-      allow delete: if isOwner(uid) && (resource.data.sourceUrl == '' || urlWriteAuthorized(uid));
+      allow delete: if isOwner(uid) && (resource.data.sourceUrl == '' || urlWriteAuthorized(uid))
+        && eventCountAuthorized(uid, jobId, -resource.data.events.size());
+    }
+    match /users/{uid}/limits/{limitId} {
+      allow read: if isOwner(uid) && limitId == 'schedules';
+      allow create: if isOwner(uid) && limitId == 'schedules' && validScheduleQuota(request.resource.data)
+        && request.resource.data.count == 0 && request.resource.data.revision == 0 && request.resource.data.lastJobId == '';
+      allow update: if isOwner(uid) && limitId == 'schedules' && validScheduleQuota(request.resource.data)
+        && validQuotaChange(request.resource.data, uid);
+      allow delete: if false;
     }
     match /users/{uid}/locks/{lockId} {
       allow read: if isOwner(uid) && lockId == 'jobUrls';

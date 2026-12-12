@@ -127,10 +127,10 @@ function Workspace({ workspace, user = null, onExit, onRequestAuth }) {
       {data.busy && <p className="save-status" role="status">서버에 저장 중…</p>}
       {page === 'dashboard' && <Dashboard {...data} today={today} onToggleTask={toggleTask} onAdd={() => openForm()} preview={preview} />}
       {page === 'jobs' && <JobsPage jobs={data.jobs} today={today} onAdd={() => openForm()} preview={preview} />}
-      {page === 'schedule' && <SchedulePage jobs={data.jobs} events={data.events} today={today} preview={preview} />}
+      {page === 'schedule' && <SchedulePage eventUsage={data.eventUsage} jobs={data.jobs} events={data.events} today={today} preview={preview} />}
     </fieldset>}
   </Layout>
-    {selectedJob && !form && !data.loading && !memberPrompt && <JobDetail key={selectedJob.id} job={selectedJob} today={today} tasks={data.tasks.filter((task) => task.jobId === selectedJob.id)} events={data.events.filter((event) => event.jobId === selectedJob.id)} allEvents={data.events} jobs={data.jobs} onClose={() => navigate(page === 'schedule' ? '/schedule' : '/jobs')} onEdit={openForm} onDelete={deleteJob} onStatus={changeStatus} onToggleTask={toggleTask} onTaskSave={(action, revision) => data.update(selectedJob.id, action, revision)} onEventSave={(action, revision) => data.update(selectedJob.id, action, revision)} busy={blocked} preview={preview} onRequireAuth={requireAuth} onEditingChange={setDetailEditing} />}
+    {selectedJob && !form && !data.loading && !memberPrompt && <JobDetail eventUsage={data.eventUsage} key={selectedJob.id} job={selectedJob} today={today} tasks={data.tasks.filter((task) => task.jobId === selectedJob.id)} events={data.events.filter((event) => event.jobId === selectedJob.id)} allEvents={data.events} jobs={data.jobs} onClose={() => navigate(page === 'schedule' ? '/schedule' : '/jobs')} onEdit={openForm} onDelete={deleteJob} onStatus={changeStatus} onToggleTask={toggleTask} onTaskSave={(action, revision) => data.update(selectedJob.id, action, revision)} onEventSave={(action, revision) => data.update(selectedJob.id, action, revision)} busy={blocked} preview={preview} onRequireAuth={requireAuth} onEditingChange={setDetailEditing} />}
     {form && <JobForm job={form.job} jobs={data.jobs} onSave={saveJob} onClose={() => { if (requestDiscard()) setForm(null); }} />}
     {memberPrompt && <MemberPrompt onClose={() => setMemberPrompt(false)} onAuth={onRequestAuth} />}
     <Toast message={toast?.message} action={toast?.action} actionDisabled={blocked || detailEditing || !!form} onClose={clearToast} />

@@ -50,6 +50,8 @@ test('공통 워크스페이스 생성 절차가 실제 두 하위 생성자의 
   const preview = new PreviewWorkspaceFactory(today).createWorkspace();
   const cloud = new FirebaseWorkspaceFactory({ auth: { currentUser: { uid: 'a' } }, db: {}, storeSDK: {
     collection: (_db, ...path) => { assert.deepEqual(path, ['users', 'a', 'jobs']); return path; },
+    doc: (_db, ...path) => path,
+    getDocFromServer: async () => ({ exists: () => false }),
     getDocsFromServer: async () => ({ docs: [] }),
   } }, 'a').createWorkspace();
   assert.ok(preview.repository instanceof MemoryJobRepository);

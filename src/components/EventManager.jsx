@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createId } from '../domain/records.js';
 import { validateEvent, eventConflicts, eventDateBounds } from '../domain/events.js';
+import { ACCOUNT_EVENT_LIMIT } from '../domain/eventQuota.js';
 import { errorMessage } from '../domain/errors.js';
 import { Button, MemberLock } from './ui.jsx';
 import useUnsavedChanges from '../hooks/useUnsavedChanges.js';
 import { draftChanged } from '../domain/unsavedChanges.js';
 
-export default function EventManager({ job, events, allEvents, jobs, today, busy, onSave, preview = false, onRequireAuth, onEditingChange }) {
+export default function EventManager({ job, events, eventUsage, allEvents, jobs, today, busy, onSave, preview = false, onRequireAuth, onEditingChange }) {
   const [editor, setEditor] = useState(null), [removal, setRemoval] = useState(null);
   const [errors, setErrors] = useState({}), [failure, setFailure] = useState('');
   const [saving, setSaving] = useState(false);
@@ -14,9 +15,13 @@ export default function EventManager({ job, events, allEvents, jobs, today, busy
   const discard = useUnsavedChanges(!!editor && draftChanged(editor.initial, editor.value));
   useEffect(() => { onEditingChange?.(!!editor || !!removal); }, [!!editor, !!removal, onEditingChange]);
   const bounds = eventDateBounds(today);
+  const storedCount = eventUsage?.count ?? allEvents.length;
+  const quotaReady = eventUsage?.ready !== false;
+  const full = storedCount >= ACCOUNT_EVENT_LIMIT;
   const jobsById = new Map(jobs.map((item) => [item.id, item]));
   const begin = (event = null) => {
     if (preview) return onRequireAuth();
+    if (!event && (full || !quotaReady)) return;
     setEditor({ id: event?.id ?? createId(), editing: !!event, revision: job.revision,
       initial: { title: event?.title ?? '', date: event?.date ?? '', time: event?.time ?? '', notes: event?.notes ?? '' }, value: { title: event?.title ?? '', date: event?.date ?? '', time: event?.time ?? '', notes: event?.notes ?? '' } });
     setRemoval(null); setErrors({}); setFailure('');
@@ -50,8 +55,11 @@ export default function EventManager({ job, events, allEvents, jobs, today, busy
   };
   const collisions = editor ? eventConflicts(editor.value, allEvents, jobs, { id: editor.editing ? editor.id : null, jobId: job.id }) : [];
   return <section className="detail-section event-manager" aria-label="전형 일정 관리">
-    <div className="task-heading"><h3>전형 일정 <span>{events.length}</span></h3><Button variant="text" type="button" onClick={() => begin()} disabled={busy || saving || !!editor || !!removal}>+ 일정 추가<MemberLock visible={preview} /></Button></div>
+    <div className="task-heading"><h3>전형 일정 <span>{events.length}</span></h3><Button variant="text" type="button" onClick={() => begin()} disabled={busy || saving || !!editor || !!removal || (!preview && (full || !quotaReady))}>+ 일정 추가<MemberLock visible={preview} /></Button></div>
     <p className="event-help">날짜·시각은 한국 시간 기준이에요. 새 일정과 날짜 변경은 오늘 기준 앞뒤 1년까지 가능해요.</p>
+    <p className="event-help">저장한 일정 {storedCount} / {ACCOUNT_EVENT_LIMIT}개 · 지난 일정과 종료된 공고의 일정 포함</p>
+    {!quotaReady && <p className="field-error" role="status">일정 개수 정보의 확인이 필요해요. 관리자 확인 후 새로 불러와주세요.</p>}
+    {full && <p className="event-help" role="status">등록 한도에 도달했어요. 기존 일정은 조회·수정·삭제할 수 있고, 삭제하면 다시 추가할 수 있어요.</p>}
     {events.length ? <ul className="detail-list event-items">{[...events].sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)).map((event) => <li key={event.id}>
       <div className="event-content"><strong>{event.title}</strong><small>{event.date.replaceAll('-', '.')} · {event.time || '시간 미정'}</small>{event.notes && <p>{event.notes}</p>}
         {!!eventConflicts(event, allEvents, jobs, { id: event.id, jobId: job.id }).length && <small className="event-warning">같은 시작 시각의 다른 일정이 있어요.</small>}
@@ -65,7 +73,7 @@ export default function EventManager({ job, events, allEvents, jobs, today, busy
       <div className="field"><label htmlFor="event-notes">일정 메모</label><textarea {...input('notes')} maxLength={2000} rows={2} placeholder="접속 링크, 장소, 준비물을 적어보세요." />{fieldError('notes')}</div>
       {!!collisions.length && <div className="event-conflicts" role="status"><strong>같은 날짜·시작 시각의 일정이 {collisions.length}개 있어요.</strong><ul>{collisions.map((item) => <li key={`${item.jobId}/${item.id}`}>{jobsById.get(item.jobId)?.company} · {item.title}</li>)}</ul><p>원문을 확인해주세요. 안내가 있어도 저장할 수 있어요.</p></div>}
       <p className="task-hint">시각을 모르면 비워 두세요. 종료 시각을 기록하지 않으므로 시간 구간의 겹침은 판단하지 않아요.</p>
-      <div className="task-editor__actions"><Button variant="secondary" type="button" onClick={() => { if (discard()) { setEditor(null); setFailure(''); } }}>취소</Button><Button type="submit">{saving ? '반영 중…' : editor.editing ? '일정 수정 저장' : '일정 저장'}</Button></div>
+      <div className="task-editor__actions"><Button variant="secondary" type="button" onClick={() => { if (discard()) { setEditor(null); setFailure(''); } }}>취소</Button><Button type="submit" disabled={!editor.editing && (full || !quotaReady)}>{saving ? '반영 중…' : editor.editing ? '일정 수정 저장' : '일정 저장'}</Button></div>
     </fieldset></form>}
     {failure && <p className="field-error" role="alert">{failure}</p>}
   </section>;

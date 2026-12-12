@@ -42,7 +42,7 @@ test('미리보기의 할 일 Command 실행·재시도·되돌리기는 예시 
 
 test('미리보기가 아닌 작업 공간의 등록·상태·할 일·일정 변경 계약은 유지된다', async () => {
   // 회원용 Facade의 제어 흐름만 확인한다. 실제 Firestore Rules 검증과 구분한다.
-  const workspace = new JobFacade(new MemoryJobRepository(), { preview: false });
+  const workspace = new JobFacade(new MemoryJobRepository([], () => '2026-12-12T00:00:00.000Z'), { preview: false });
   await workspace.refresh();
   await workspace.create('job-1', { ...draft, taskAutomation: true });
   await workspace.update('job-1', { type: 'status', status: '지원 완료', id: 'h1' });

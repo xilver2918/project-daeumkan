@@ -2,6 +2,7 @@ import { createDemoData } from '../data/demo.js';
 import { appError } from '../domain/errors.js';
 import { checkRecord, creationMatches, newRecord, reviseRecord } from '../domain/records.js';
 import { normalizeUrl } from '../domain/jobs.js';
+import { countStoredEvents, eventUsage, nextEventCount } from '../domain/eventQuota.js';
 
 export function demoRecords(today) {
   const data = createDemoData(today);
@@ -19,6 +20,7 @@ export class MemoryJobRepository {
   }
 
   async load() { return structuredClone([...this.#records.values()]); }
+  get eventUsage() { return eventUsage(countStoredEvents([...this.#records.values()])); }
 
   assertUniqueUrl(sourceUrl, id) {
     const target = normalizeUrl(sourceUrl);
@@ -49,6 +51,7 @@ export class MemoryJobRepository {
     const current = this.#records.get(id);
     if (!current) throw appError('daeumkan/missing', '공고를 찾지 못했어요. 새로 불러와주세요.');
     const next = reviseRecord(current, revision, action, this.clock());
+    nextEventCount(this.eventUsage.count, next.events.length - current.events.length);
     checkRecord(next, 'demo');
     this.#records.set(id, next);
     return structuredClone(next);

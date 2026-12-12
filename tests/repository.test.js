@@ -7,14 +7,15 @@ const draft = { company: '검증 기업', title: '운영 인턴', sourceUrl: '',
 const now = '2026-12-10T09:00:00.000Z';
 
 // SDK 대역으로 저장 계층의 제어 흐름만 검사한다. 실제 Rules는 실행하지 않는다.
-function fixture(initial = {}) {
-  const documents = new Map(Object.entries(initial)), locks = new Map(), versions = new Map();
+function fixture(initial = {}, { migrated = true } = {}) {
+  const documents = new Map(Object.entries(initial)), locks = new Map(), quotas = new Map(), versions = new Map();
+  if (migrated) quotas.set('quota/schedules', { count: Object.values(initial).reduce((sum, record) => sum + (record.events?.length ?? 0), 0), revision: 0, lastJobId: '', updatedAt: now });
   const auth = { currentUser: { uid: 'account-a' } };
-  const state = { writes: 0, lockWrites: 0, failure: null, afterRead: null };
-  const storage = (id) => id.startsWith('lock/') ? locks : documents;
+  const state = { writes: 0, lockWrites: 0, quotaWrites: 0, failure: null, afterRead: null };
+  const storage = (id) => id.startsWith('lock/') ? locks : id.startsWith('quota/') ? quotas : documents;
   const snapshot = (id) => { const value = structuredClone(storage(id).get(id)); return { id, exists: () => value !== undefined, data: () => structuredClone(value) }; };
   const sdk = {
-    doc: (_db, ...path) => { assert.deepEqual(path.slice(0, 2), ['users', 'account-a']); assert.ok(['jobs', 'locks'].includes(path[2])); return path[2] === 'locks' ? 'lock/' + path[3] : path[3]; },
+    doc: (_db, ...path) => { assert.deepEqual(path.slice(0, 2), ['users', 'account-a']); assert.ok(['jobs', 'locks', 'limits'].includes(path[2])); return path[2] === 'locks' ? 'lock/' + path[3] : path[2] === 'limits' ? 'quota/' + path[3] : path[3]; },
     collection: (_db, ...path) => { assert.deepEqual(path, ['users', 'account-a', 'jobs']); return path; },
     serverTimestamp: () => now,
     getDocFromServer: async (id) => { if (state.failure) throw state.failure; const value = snapshot(id); state.afterRead?.(); return value; },
@@ -28,7 +29,7 @@ function fixture(initial = {}) {
         const write = (id, value, remove = false) => pending.push(() => {
           if (remove) storage(id).delete(id); else storage(id).set(id, structuredClone(value));
           versions.set(id, (versions.get(id) ?? 0) + 1);
-          if (id.startsWith('lock/')) state.lockWrites++; else state.writes++;
+          if (id.startsWith('lock/')) state.lockWrites++; else if (id.startsWith('quota/')) state.quotaWrites++; else state.writes++;
         });
         const result = await operation({
           get: async (id) => { reads.set(id, versions.get(id) ?? 0); const result = snapshot(id); state.afterRead?.(); return result; },
@@ -41,7 +42,7 @@ function fixture(initial = {}) {
       throw Error('SDK transaction retry exhausted');
     },
   };
-  return { repository: createJobRepository({ auth, db: {}, storeSDK: sdk }, 'account-a'), documents, locks, auth, state };
+  return { repository: createJobRepository({ auth, db: {}, storeSDK: sdk }, 'account-a', { clock: () => now }), documents, locks, quotas, auth, state };
 }
 
 const stored = () => newRecord(draft, 'account-a', now);
@@ -202,4 +203,46 @@ test('기존 URL 중복과 수정 중복을 막고 삭제 뒤 같은 URL 등록�
   await repository.remove('legacy', 0);
   await repository.create('replacement', { ...draft, sourceUrl: url });
   assert.equal(documents.size, 2);
+});
+
+const quotaEvents = (jobId, count) => Array.from({ length: count }, (_, i) => ({ id: jobId + '-event-' + i, title: '전형 일정', date: '2026-12-13', time: '', notes: '' }));
+const quotaJobs = (lastCount) => Object.fromEntries(['a', 'b', 'c', 'd'].map((id, i) => [id, { ...stored(), events: quotaEvents(id, i < 2 ? 100 : i === 2 ? lastCount : 0) }]));
+
+test('Adapter의 두 동시 등록은 계정 전체 299개에서 한 번만 성공하고 300개를 넘기지 않는다', async () => {
+  const { repository, documents, quotas } = fixture(quotaJobs(99));
+  const value = { title: '마지막 자리', date: '2026-12-13', time: '', notes: '' };
+  const results = await Promise.allSettled([repository.update('c', 0, { type: 'eventAdd', id: 'last-c', value }), repository.update('d', 0, { type: 'eventAdd', id: 'last-d', value })]);
+  assert.equal(results.filter((item) => item.status === 'fulfilled').length, 1);
+  assert.equal(results.find((item) => item.status === 'rejected').reason.code, 'daeumkan/limit');
+  assert.equal([...documents.values()].reduce((sum, record) => sum + record.events.length, 0), 300);
+  assert.equal(quotas.get('quota/schedules').count, 300);
+});
+
+test('Adapter는 한도에서 수정·삭제·공고 삭제를 허용하고 같은 삭제 재시도로 개수를 이중 차감하지 않는다', async () => {
+  const { repository, quotas, state } = fixture(quotaJobs(100));
+  await assert.rejects(repository.update('d', 0, { type: 'eventAdd', id: 'blocked', value: quotaEvents('new', 1)[0] }), { code: 'daeumkan/limit' });
+  let record = await repository.update('a', 0, { type: 'eventEdit', id: 'a-event-0', value: { ...quotaEvents('a', 1)[0], notes: '수정' } });
+  assert.equal(quotas.get('quota/schedules').count, 300);
+  await repository.update('a', record.revision, { type: 'eventRemove', id: 'a-event-0' });
+  assert.equal(quotas.get('quota/schedules').count, 299);
+  await repository.update('d', 0, { type: 'eventAdd', id: 'allowed', value: quotaEvents('new', 1)[0] });
+  assert.equal(quotas.get('quota/schedules').count, 300);
+  await repository.remove('b', 0); assert.equal(quotas.get('quota/schedules').count, 200);
+  const writes = state.quotaWrites;
+  await repository.remove('b', 0); assert.equal(state.quotaWrites, writes);
+  await repository.load(); assert.equal(repository.eventUsage.count, 200); assert.equal(repository.eventUsage.ready, true);
+});
+
+test('빈 계정만 0개로 초기화하고 기존 일정·외부 변경의 개수 불일치는 확인 전까지 신규 저장을 막는다', async () => {
+  const fresh = fixture({}, { migrated: false });
+  await fresh.repository.create('new', draft); assert.equal(fresh.quotas.get('quota/schedules').count, 0);
+  const legacy = fixture({ old: { ...stored(), events: quotaEvents('old', 1) } }, { migrated: false });
+  await legacy.repository.load(); assert.equal(legacy.repository.eventUsage.ready, false);
+  await assert.rejects(legacy.repository.create('new', draft), { code: 'daeumkan/quota-migration' });
+  assert.equal(legacy.state.writes, 0);
+  legacy.quotas.set('quota/schedules', { count: 0, revision: 0, lastJobId: '', updatedAt: now });
+  await legacy.repository.load(); assert.equal(legacy.repository.eventUsage.ready, false);
+  await assert.rejects(legacy.repository.update('old', 0, { type: 'eventAdd', id: 'blocked', value: quotaEvents('extra', 1)[0] }), { code: 'daeumkan/quota-data' });
+  legacy.quotas.get('quota/schedules').count = 1;
+  await legacy.repository.load(); assert.equal(legacy.repository.eventUsage.ready, true);
 });

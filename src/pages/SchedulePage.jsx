@@ -1,17 +1,19 @@
 import React, { useId, useState } from 'react';
 import { addDays, longDate, shortDate } from '../domain/dates.js';
+import { ACCOUNT_EVENT_LIMIT } from '../domain/eventQuota.js';
 import { eventConflicts } from '../domain/events.js';
 import { clampCalendarMonth, clampScheduleDate, calendarEventsByDate, scheduleDateCounts, scheduleDayCountdown, selectScheduleEvents, selectUpcomingScheduleEvents, shiftCalendarMonth, UPCOMING_SCHEDULE_DAYS } from '../domain/scheduleCalendar.js';
 import { navigate } from '../hooks/useRoute.js';
 import MonthCalendar from '../components/MonthCalendar.jsx';
 import { EmptyState, Panel, StatusBadge } from '../components/ui.jsx';
 
-export default function SchedulePage({ jobs, events, today, preview = false }) {
+export default function SchedulePage({ jobs, events, eventUsage, today, preview = false }) {
   const [chosenDate, setChosenDate] = useState(null);
   const [chosenMonth, setChosenMonth] = useState(null);
   const selectedDate = clampScheduleDate(chosenDate ?? today, today);
   const first = clampCalendarMonth(chosenMonth ?? today, today);
   const resultsId = useId();
+  const storedCount = eventUsage?.count ?? events.length;
   const jobsById = new Map(jobs.map((job) => [job.id, job]));
   const counts = scheduleDateCounts(events, jobs);
   const selectedEvents = selectScheduleEvents(events, jobs, today, selectedDate);
@@ -25,8 +27,10 @@ export default function SchedulePage({ jobs, events, today, preview = false }) {
   const goToday = () => { setChosenMonth(null); setChosenDate(null); };
   const openJob = (id) => navigate('/schedule/' + id);
   return <div className="schedule-workspace">
-    <Panel title="월별 일정" className="schedule-month-panel" action={<span className="subtle-label">이 달의 전형 일정 {monthCount}개</span>}>
-      <p className="schedule-page-help">날짜를 선택해 그날의 전형 일정을 확인하세요. 날짜·시각은 한국 시간 기준이에요.</p>
+    <Panel title="월별 일정" className="schedule-month-panel" action={<span className="subtle-label">저장한 일정 {storedCount} / {ACCOUNT_EVENT_LIMIT}개</span>}>
+      <p className="schedule-page-help">날짜를 선택해 그날의 전형 일정을 확인하세요. 이 달의 전형 일정 {monthCount}개 · 한국 시간 기준</p>
+      {eventUsage?.ready === false && <p className="field-error" role="status">일정 개수 정보의 확인이 필요해요. 관리자 확인 후 새로 불러와주세요.</p>}
+      {storedCount >= ACCOUNT_EVENT_LIMIT && <p className="event-help" role="status">일정 300개를 모두 사용 중이에요. 기존 일정을 삭제하면 새 일정을 추가할 수 있어요.</p>}
       <MonthCalendar first={first} today={today} selectedDate={selectedDate} counts={counts} eventsByDate={calendarEventsByDate(events, jobs)} onSelect={setChosenDate} onPrevious={() => moveMonth(-1)} onNext={() => moveMonth(1)} onToday={goToday} resultsId={resultsId} large />
       <div className="calendar-legend" aria-hidden="true"><span><i className="legend-today" />오늘</span><span><i className="legend-selected" />선택한 날짜</span><span><i className="legend-event" />일정 있는 날</span></div>
     </Panel>

@@ -20,10 +20,14 @@ before(async () => {
   if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error('실제 서버 대신 npm run test:rules 로 에뮬레이터를 실행해주세요.');
   environment = await initializeTestEnvironment({ projectId, firestore: { rules: readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8') } });
 });
-beforeEach(async () => environment.clearFirestore());
+beforeEach(async () => {
+  await environment.clearFirestore();
+  await environment.withSecurityRulesDisabled(async (context) => sdk.setDoc(sdk.doc(context.firestore(), 'users', owner, 'limits', 'schedules'), { count: 0, revision: 0, lastJobId: '', updatedAt: sdk.serverTimestamp() }));
+});
 after(async () => environment?.cleanup());
 const db = (uid = owner) => (uid ? environment.authenticatedContext(uid) : environment.unauthenticatedContext()).firestore();
 const reference = (database, id = 'job-1') => sdk.doc(database, 'users', owner, 'jobs', id);
+const quotaReference = (database) => sdk.doc(database, 'users', owner, 'limits', 'schedules');
 const createValue = (id = 'job-1') => ({ ...newRecord(draft, owner, now, id), createdAt: sdk.serverTimestamp(), updatedAt: sdk.serverTimestamp() });
 const repository = (database) => new FirestoreJobRepositoryAdapter({ auth: { currentUser: { uid: owner } }, db: database, storeSDK: sdk }, owner);
 
@@ -184,7 +188,10 @@ test('서버는 한국 날짜 앞뒤 1년의 경계는 허용하고 바깥 날�
   record = await adapter.update('job-1', record.revision, { type: 'eventAdd', id: 'max', value: { title: '상한 일정', date: bounds.max, time: '', notes: '' } });
   const stored = (await sdk.getDoc(reference(database))).data();
   for (const date of [addDays(bounds.min, -1), addDays(bounds.max, 1), '2026-02-30']) {
-    await assertFails(sdk.updateDoc(reference(database), { events: [...stored.events, { id: 'outside', title: '범위 밖', date, time: '', notes: '' }], revision: record.revision + 1, updatedAt: sdk.serverTimestamp() }));
+    const batch = sdk.writeBatch(database);
+    batch.update(reference(database), { events: [...stored.events, { id: 'outside', title: '범위 밖', date, time: '', notes: '' }], revision: record.revision + 1, updatedAt: sdk.serverTimestamp() });
+    batch.update(quotaReference(database), { count: 3, revision: 3, lastJobId: 'job-1', updatedAt: sdk.serverTimestamp() });
+    await assertFails(batch.commit());
   }
   assert.equal((await adapter.load())[0].events.length, 2);
 });
@@ -192,9 +199,93 @@ test('서버는 한국 날짜 앞뒤 1년의 경계는 허용하고 바깥 날�
 test('기간 밖의 기존 일정은 읽기·메모 수정·삭제를 유지하고 날짜 이동만 검사한다', async () => {
   const database = db(), adapter = repository(database);
   await adapter.create('job-1', draft);
-  await environment.withSecurityRulesDisabled(async (context) => sdk.updateDoc(reference(context.firestore()), { events: [{ id: 'old', title: '보관 일정', date: '2020-01-01', time: '', notes: '' }] }));
+  await environment.withSecurityRulesDisabled(async (context) => {
+    await sdk.updateDoc(reference(context.firestore()), { events: [{ id: 'old', title: '보관 일정', date: '2020-01-01', time: '', notes: '' }] });
+    await sdk.updateDoc(quotaReference(context.firestore()), { count: 1 });
+  });
   assert.equal((await adapter.load())[0].events.length, 1);
   const record = await adapter.update('job-1', 0, { type: 'eventEdit', id: 'old', value: { title: '보관 일정', date: '2020-01-01', time: '', notes: '메모 보완' } });
   await adapter.update('job-1', record.revision, { type: 'eventRemove', id: 'old' });
   assert.equal((await adapter.load())[0].events.length, 0);
+});
+
+async function seedQuotaJobs(lastCount = 100) {
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const database = context.firestore(), batch = sdk.writeBatch(database);
+    for (const [index, id] of ['a', 'b', 'c', 'd'].entries()) {
+      const count = index < 2 ? 100 : index === 2 ? lastCount : 0;
+      const record = newRecord(draft, owner, now, id);
+      batch.set(reference(database, id), { ...record, status: index === 0 ? '불합격' : '관심', events: Array.from({ length: count }, (_, i) => ({ id: id + '-event-' + i, title: '전형 일정', date: todayKey(), time: '', notes: '' })), createdAt: sdk.serverTimestamp(), updatedAt: sdk.serverTimestamp() });
+    }
+    batch.set(quotaReference(database), { count: 200 + lastCount, revision: 0, lastJobId: '', updatedAt: sdk.serverTimestamp() });
+    await batch.commit();
+  });
+}
+
+test('계정 300개에서는 추가만 거절하고 수정·삭제·공고 삭제에 따라 저장 여유를 복구한다', async () => {
+  await seedQuotaJobs();
+  const database = db(), adapter = repository(database);
+  await adapter.load(); assert.equal(adapter.eventUsage.count, 300); assert.equal(adapter.eventUsage.ready, true);
+  const value = { title: '전형 일정', date: todayKey(), time: '', notes: '' };
+  await assert.rejects(adapter.update('d', 0, { type: 'eventAdd', id: 'blocked', value }), { code: 'daeumkan/limit' });
+  let record = await adapter.update('a', 0, { type: 'eventEdit', id: 'a-event-0', value: { ...value, notes: '수정 가능' } });
+  await adapter.update('a', record.revision, { type: 'eventRemove', id: 'a-event-0' });
+  assert.equal((await sdk.getDoc(quotaReference(database))).data().count, 299);
+  await adapter.update('d', 0, { type: 'eventAdd', id: 'allowed', value });
+  await adapter.remove('b', 0); await adapter.remove('b', 0);
+  const records = await adapter.load();
+  assert.equal(records.reduce((sum, item) => sum + item.events.length, 0), 200);
+  assert.equal((await sdk.getDoc(quotaReference(database))).data().count, 200);
+});
+
+test('서로 다른 공고의 두 동시 등록도 299개에서 한 건만 성공한다', async () => {
+  await seedQuotaJobs(99);
+  const database = db(), first = repository(database), second = repository(db());
+  const value = { title: '마지막 자리', date: todayKey(), time: '', notes: '' };
+  const results = await Promise.allSettled([first.update('c', 0, { type: 'eventAdd', id: 'last-c', value }), second.update('d', 0, { type: 'eventAdd', id: 'last-d', value })]);
+  assert.equal(results.filter((item) => item.status === 'fulfilled').length, 1);
+  assert.equal(results.find((item) => item.status === 'rejected').reason.code, 'daeumkan/limit');
+  assert.equal((await first.load()).reduce((sum, item) => sum + item.events.length, 0), 300);
+  assert.equal((await sdk.getDoc(quotaReference(database))).data().count, 300);
+});
+
+test('일정 개수 위조·초기화·단독 변경·타 계정 접근과 개수 갱신 없는 일정 저장을 거절한다', async () => {
+  const database = db(), adapter = repository(database), value = { title: '면접', date: todayKey(), time: '', notes: '' };
+  await adapter.create('job-1', draft);
+  await adapter.update('job-1', 0, { type: 'eventAdd', id: 'one', value });
+  const quota = quotaReference(database);
+  for (const patch of [{ count: 0, revision: 2 }, { count: 301, revision: 2 }, { count: 1, revision: 77 }, { count: 1, revision: 2, extra: true }]) {
+    await assertFails(sdk.updateDoc(quota, { ...patch, lastJobId: 'job-1', updatedAt: sdk.serverTimestamp() }));
+  }
+  const forged = sdk.writeBatch(database);
+  forged.update(reference(database), { notes: '관계없는 변경', revision: 2, updatedAt: sdk.serverTimestamp() });
+  forged.update(quota, { count: 0, revision: 2, lastJobId: 'job-1', updatedAt: sdk.serverTimestamp() });
+  await assertFails(forged.commit());
+  const stored = (await sdk.getDoc(reference(database))).data();
+  await assertFails(sdk.updateDoc(reference(database), { events: [...stored.events, { id: 'bypass', ...value }], revision: 2, updatedAt: sdk.serverTimestamp() }));
+  await assertFails(sdk.deleteDoc(reference(database))); await assertFails(sdk.deleteDoc(quota));
+  for (const uid of [null, other]) {
+    const target = quotaReference(db(uid));
+    await assertFails(sdk.getDoc(target)); await assertFails(sdk.setDoc(target, { count: 0, revision: 0, lastJobId: '', updatedAt: sdk.serverTimestamp() }));
+    await assertFails(sdk.deleteDoc(target));
+  }
+  assert.equal((await sdk.getDoc(quota)).data().count, 1);
+});
+
+test('새 계정은 0개로 시작하고 기존 일정이 있는 계정은 신뢰된 개수 확인 후에만 추가한다', async () => {
+  const fresh = 'fresh-owner', freshDb = db(fresh);
+  const freshAdapter = new FirestoreJobRepositoryAdapter({ auth: { currentUser: { uid: fresh } }, db: freshDb, storeSDK: sdk }, fresh);
+  await freshAdapter.create('first', draft);
+  assert.equal((await sdk.getDoc(sdk.doc(freshDb, 'users', fresh, 'limits', 'schedules'))).data().count, 0);
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const database = context.firestore();
+    await sdk.deleteDoc(quotaReference(database));
+    await sdk.setDoc(reference(database), { ...createValue(), events: [{ id: 'legacy', title: '기존 일정', date: todayKey(), time: '', notes: '' }] });
+  });
+  const adapter = repository(db());
+  await adapter.load(); assert.equal(adapter.eventUsage.ready, false);
+  await assert.rejects(adapter.create('blocked', draft), { code: 'daeumkan/quota-migration' });
+  await environment.withSecurityRulesDisabled(async (context) => sdk.setDoc(quotaReference(context.firestore()), { count: 1, revision: 0, lastJobId: '', updatedAt: sdk.serverTimestamp() }));
+  await adapter.load(); assert.equal(adapter.eventUsage.ready, true);
+  await adapter.create('after-backfill', draft);
 });

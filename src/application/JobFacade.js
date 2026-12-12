@@ -4,7 +4,7 @@ import { CommandInvoker, ToggleTaskCommand } from './TaskCommand.js';
 import { WorkspaceSubject } from './WorkspaceSubject.js';
 
 export class JobFacade {
-  #snapshot = { records: [], loading: true, busy: false, error: '', readIssues: [] };
+  #snapshot = { records: [], loading: true, busy: false, error: '', readIssues: [], eventUsage: null };
   #locked = false;
   #active = true;
   #preview;
@@ -47,7 +47,7 @@ export class JobFacade {
     this.#setState({ loading: true, error: '' });
     try {
       const records = await this.repository.load();
-      if (this.#active) this.#setState({ records, readIssues: this.repository.readIssues ?? [] });
+      if (this.#active) this.#setState({ records, readIssues: this.repository.readIssues ?? [], eventUsage: this.repository.eventUsage ?? null });
     } catch (error) {
       if (this.#active) this.#setState({ error: errorMessage(error) });
     } finally {
@@ -67,12 +67,12 @@ export class JobFacade {
       if (!this.#active) throw appError('daeumkan/session', '화면이 변경되어 결과를 표시하지 않았어요.');
       const records = apply(this.#snapshot.records, result);
       if (records !== this.#snapshot.records) {
-        this.#setState({ records });
+        this.#setState({ records, eventUsage: this.repository.eventUsage ?? null });
         this.events.notify({ type: 'saved', operation: kind, record: result });
       }
       return result;
     } catch (error) {
-      if (this.#active) this.#setState({ error: errorMessage(error) });
+      if (this.#active) this.#setState({ error: ['daeumkan/limit', 'daeumkan/invalid', 'daeumkan/duplicate', 'daeumkan/quota-data', 'daeumkan/quota-migration'].includes(error.code) ? '' : errorMessage(error), eventUsage: this.repository.eventUsage ?? this.#snapshot.eventUsage });
       throw error;
     } finally {
       this.#locked = false;
